@@ -56,7 +56,7 @@ public class CourseSettingsTabs : MonoBehaviour
         SetTabButtonsVisible(false);
         SetupCourses();
         SetupHoleSlider();
-        ShowBattle();
+        Close();
         ValidateReferences();
     }
 
@@ -171,6 +171,23 @@ public class CourseSettingsTabs : MonoBehaviour
         if (holeCountLabel) holeCountLabel.text = Mathf.RoundToInt(value) + "/" + Mathf.Max(1, ActiveCount());
     }
 
+    public bool IsAnyPanelOpen =>
+        (battleSettingsPanel != null && battleSettingsPanel.activeSelf) ||
+        (courseSettingsPanel != null && courseSettingsPanel.activeSelf);
+
+    public void Open()
+    {
+        SetTabButtonsVisible(true);
+        ShowBattle();
+    }
+
+    public void Close()
+    {
+        SetTabButtonsVisible(false);
+        if (battleSettingsPanel) battleSettingsPanel.SetActive(false);
+        if (courseSettingsPanel) courseSettingsPanel.SetActive(false);
+    }
+
     private void ShowBattle()
     {
         if (battleSettingsPanel) battleSettingsPanel.SetActive(true);
@@ -181,12 +198,6 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         if (battleSettingsPanel) battleSettingsPanel.SetActive(false);
         if (courseSettingsPanel) courseSettingsPanel.SetActive(true);
-    }
-
-
-    public void ResetToBattlePanel()
-    {
-        ShowBattle();
     }
 
     public void SetTabButtonsVisible(bool visible)

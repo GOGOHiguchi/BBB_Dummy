@@ -42,9 +42,15 @@ public class LobbyMenuUI : NetworkBehaviour
     public override void Spawned()
     {
         menuPanel.SetActive(false);
-        battleSettingsPanel.SetActive(false);
-        courseSettingsTabs = FindFirstObjectByType<CourseSettingsTabs>();
-        if (courseSettingsTabs != null) courseSettingsTabs.SetTabButtonsVisible(false);
+        courseSettingsTabs = FindFirstObjectByType<CourseSettingsTabs>(FindObjectsInactive.Include);
+        if (courseSettingsTabs != null)
+        {
+            courseSettingsTabs.Close();
+        }
+        else if (battleSettingsPanel != null)
+        {
+            battleSettingsPanel.SetActive(false);
+        }
 
         SetupButtons();
         UpdatePlayerLists();
@@ -65,40 +71,32 @@ public class LobbyMenuUI : NetworkBehaviour
 
     private void HandleEscapeKey()
     {
-        if (battleSettingsPanel.activeSelf)
+        // 対戦設定またはコース設定のどちらかが開いているか判定
+        bool isSettingsOpen = courseSettingsTabs != null
+            ? courseSettingsTabs.IsAnyPanelOpen
+            : battleSettingsPanel.activeSelf;
+
+        if (isSettingsOpen)
         {
-            // 対戦設定画面が開いている場合 -> 変更を適用して閉じる（メニュー画面は開いたまま）
+            // 設定画面が開いている場合 -> 変更を適用して設定画面だけ閉じる
             ApplySessionSettings();
-            battleSettingsPanel.SetActive(false);
             if (courseSettingsTabs != null)
-            {
-                courseSettingsTabs.ResetToBattlePanel();
-                courseSettingsTabs.SetTabButtonsVisible(false);
-            }
+                courseSettingsTabs.Close();
+            else
+                battleSettingsPanel.SetActive(false);
         }
         else if (menuPanel.activeSelf)
         {
             // メニュー画面が開いている場合 -> メニューを閉じる
             isMenuOpen = false;
             menuPanel.SetActive(false);
-            battleSettingsPanel.SetActive(false);
-            if (courseSettingsTabs != null)
-            {
-                courseSettingsTabs.ResetToBattlePanel();
-                courseSettingsTabs.SetTabButtonsVisible(false);
-            }
+            if (courseSettingsTabs != null) courseSettingsTabs.Close();
         }
         else
         {
             // どちらも開いていない場合 -> メニュー画面を開く
             isMenuOpen = true;
             menuPanel.SetActive(true);
-            battleSettingsPanel.SetActive(false);
-            if (courseSettingsTabs != null)
-            {
-                courseSettingsTabs.ResetToBattlePanel();
-                courseSettingsTabs.SetTabButtonsVisible(false);
-            }
             LoadCurrentSessionSettings();
         }
     }
@@ -121,19 +119,19 @@ public class LobbyMenuUI : NetworkBehaviour
         {
             isMenuOpen = false;
             menuPanel.SetActive(false);
-            battleSettingsPanel.SetActive(false);
             if (courseSettingsTabs != null)
-            {
-                courseSettingsTabs.ResetToBattlePanel();
-                courseSettingsTabs.SetTabButtonsVisible(false);
-            }
+                courseSettingsTabs.Close();
+            else
+                battleSettingsPanel.SetActive(false);
         });
         
         battleSettingsButton.onClick.AddListener(() =>
         {
-            // 【修正ポイント】menuPanel は親なので閉じない。上に重ねるだけ。
-            battleSettingsPanel.SetActive(true);
-            if (courseSettingsTabs != null) courseSettingsTabs.SetTabButtonsVisible(true);
+            if (courseSettingsTabs != null)
+                courseSettingsTabs.Open();
+            else
+                battleSettingsPanel.SetActive(true);
+
             LoadCurrentSessionSettings();
         });
 
