@@ -102809,15 +102809,15 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u5EC3\u5DE5\u5834"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 661343c443f07a148bc26398afde4ec3, type: 2}
-  m_sharedMaterial: {fileID: 2100000, guid: 33c2dc6b060a2d146b7d71f759cc4e25, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: be2d9e6472cf4154eb49a526bd4f6e73, type: 2}
+  m_sharedMaterial: {fileID: 2100000, guid: dcca07014b4257948b4c9c22504464dd, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 4278229309
-  m_fontColor: {r: 0.24061908, g: 0.5999999, b: 0, a: 1}
+    rgba: 4279217664
+  m_fontColor: {r: 0, g: 0.6830188, b: 0.057396576, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
