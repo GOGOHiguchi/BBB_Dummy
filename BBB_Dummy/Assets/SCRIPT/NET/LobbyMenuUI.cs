@@ -70,6 +70,9 @@ public class LobbyMenuUI : NetworkBehaviour
             // 対戦設定画面が開いている場合 -> 変更を適用して閉じる（メニュー画面は開いたまま）
             ApplySessionSettings();
             battleSettingsPanel.SetActive(false);
+
+            if (courseSettingsTabs != null)
+            courseSettingsTabs.SetTabButtonsVisible(false);
         }
         else if (menuPanel.activeSelf)
         {

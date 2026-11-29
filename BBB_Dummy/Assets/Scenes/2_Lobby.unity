@@ -44962,8 +44962,8 @@ GameObject:
   m_Component:
   - component: {fileID: 1704991211}
   - component: {fileID: 1704991210}
-  - component: {fileID: 1704991209}
   - component: {fileID: 1704991212}
+  - component: {fileID: 1704991209}
   m_Layer: 0
   m_Name: LobbyMenuUI
   m_TagString: Untagged
