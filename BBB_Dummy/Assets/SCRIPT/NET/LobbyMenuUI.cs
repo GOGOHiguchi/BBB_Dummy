@@ -70,22 +70,35 @@ public class LobbyMenuUI : NetworkBehaviour
             // 対戦設定画面が開いている場合 -> 変更を適用して閉じる（メニュー画面は開いたまま）
             ApplySessionSettings();
             battleSettingsPanel.SetActive(false);
-
             if (courseSettingsTabs != null)
-            courseSettingsTabs.SetTabButtonsVisible(false);
+            {
+                courseSettingsTabs.ResetToBattlePanel();
+                courseSettingsTabs.SetTabButtonsVisible(false);
+            }
         }
         else if (menuPanel.activeSelf)
         {
             // メニュー画面が開いている場合 -> メニューを閉じる
             isMenuOpen = false;
             menuPanel.SetActive(false);
-            if (courseSettingsTabs != null) courseSettingsTabs.SetTabButtonsVisible(false);
+            battleSettingsPanel.SetActive(false);
+            if (courseSettingsTabs != null)
+            {
+                courseSettingsTabs.ResetToBattlePanel();
+                courseSettingsTabs.SetTabButtonsVisible(false);
+            }
         }
         else
         {
             // どちらも開いていない場合 -> メニュー画面を開く
             isMenuOpen = true;
             menuPanel.SetActive(true);
+            battleSettingsPanel.SetActive(false);
+            if (courseSettingsTabs != null)
+            {
+                courseSettingsTabs.ResetToBattlePanel();
+                courseSettingsTabs.SetTabButtonsVisible(false);
+            }
             LoadCurrentSessionSettings();
         }
     }
@@ -108,8 +121,12 @@ public class LobbyMenuUI : NetworkBehaviour
         {
             isMenuOpen = false;
             menuPanel.SetActive(false);
-            battleSettingsPanel.SetActive(false); // 念のためこちらも閉じる
-            if (courseSettingsTabs != null) courseSettingsTabs.SetTabButtonsVisible(false);
+            battleSettingsPanel.SetActive(false);
+            if (courseSettingsTabs != null)
+            {
+                courseSettingsTabs.ResetToBattlePanel();
+                courseSettingsTabs.SetTabButtonsVisible(false);
+            }
         });
         
         battleSettingsButton.onClick.AddListener(() =>

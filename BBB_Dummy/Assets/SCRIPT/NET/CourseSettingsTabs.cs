@@ -184,6 +184,11 @@ public class CourseSettingsTabs : MonoBehaviour
     }
 
 
+    public void ResetToBattlePanel()
+    {
+        ShowBattle();
+    }
+
     public void SetTabButtonsVisible(bool visible)
     {
         if (battleTabButton) battleTabButton.gameObject.SetActive(visible);
