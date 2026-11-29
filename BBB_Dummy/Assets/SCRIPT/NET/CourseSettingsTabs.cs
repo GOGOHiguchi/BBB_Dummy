@@ -44,6 +44,12 @@ public class CourseSettingsTabs : MonoBehaviour
     /// <summary>ホストが設定を変更したときに発火（LobbyManagerが購読してクライアントへ同期）</summary>
     public event Action<TournamentSettingsData> OnSettingsChangedByHost;
 
+    /// <summary>現在有効になっているコース数</summary>
+    public int EnabledCourseCount => Mathf.Max(0, ActiveCount());
+
+    /// <summary>有効なコースが1つ以上あるか</summary>
+    public bool HasEnabledCourses => EnabledCourseCount > 0;
+
     private void Awake() { Initialize(); }
 
     public void Initialize()
@@ -75,7 +81,7 @@ public class CourseSettingsTabs : MonoBehaviour
     private void ApplyInteractableState()
     {
         if (enableAllCoursesButton) enableAllCoursesButton.interactable = isEditable;
-        if (holeCountSlider) holeCountSlider.interactable = isEditable;
+        if (holeCountSlider) holeCountSlider.interactable = isEditable && ActiveCount() > 0;
 
         if (biomeButtons != null)
         {
@@ -112,7 +118,86 @@ public class CourseSettingsTabs : MonoBehaviour
 
         selectedBiomeIndex = index;
         UpdateBiomeLabel();
+
+        var matchingItems = new List<CourseUIItem>();
+        foreach (var item in spawnedItems)
+        {
+            if (MatchesBiomeIndex(item, index))
+            {
+                matchingItems.Add(item);
+            }
+        }
+
+        if (matchingItems.Count == 0)
+        {
+            NotifyHostSettingsChanged();
+            return;
+        }
+
+        // 対応するバイオームの全コースが有効リストにあるか判定
+        bool allEnabled = true;
+        foreach (var item in matchingItems)
+        {
+            if (excluded.Contains(item))
+            {
+                allEnabled = false;
+                break;
+            }
+        }
+
+        if (allEnabled)
+        {
+            // すべて有効リストにある時のみ、すべて無効リストに送る
+            foreach (var item in matchingItems)
+            {
+                excluded.Add(item);
+                if (excludedCourseContent) item.transform.SetParent(excludedCourseContent, false);
+                item.SetEnabledState(false);
+            }
+        }
+        else
+        {
+            // 1つでも有効リストにない時は、すべて有効リストに送る
+            foreach (var item in matchingItems)
+            {
+                excluded.Remove(item);
+                if (enabledCourseContent) item.transform.SetParent(enabledCourseContent, false);
+                item.SetEnabledState(true);
+            }
+        }
+
+        UpdateCounts();
+        UpdateHoleLimitWithoutNotify();
         NotifyHostSettingsChanged();
+    }
+
+    private bool MatchesBiomeIndex(CourseUIItem item, int biomeIndex)
+    {
+        if (item == null || item.Data == null) return false;
+        if (biomeIndex < 0 || biomeIndex >= Biomes.Length) return false;
+
+        object biomeObj = item.Data.biome;
+        if (biomeObj == null) return false;
+
+        if (biomeObj is Enum enumVal)
+        {
+            if (enumVal.ToString() == Biomes[biomeIndex]) return true;
+            return Convert.ToInt32(enumVal) == biomeIndex;
+        }
+
+        if (biomeObj is int intVal)
+        {
+            return intVal == biomeIndex;
+        }
+
+        if (biomeObj is string strVal)
+        {
+            string trimmed = strVal.Trim();
+            if (trimmed == Biomes[biomeIndex]) return true;
+            if (int.TryParse(trimmed, out int parsed)) return parsed == biomeIndex;
+        }
+
+        return false;
     }
 
     private void UpdateBiomeLabel()
@@ -158,10 +243,7 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         if (!holeCountSlider) return;
         holeCountSlider.wholeNumbers = true;
-        holeCountSlider.minValue = 1;
-        holeCountSlider.maxValue = Mathf.Max(1, ActiveCount());
-        holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(holeCountSlider.value, 1, holeCountSlider.maxValue));
-        UpdateHoleLabel(holeCountSlider.value);
+        UpdateHoleLimitWithoutNotify();
     }
 
     private void OnHoleSliderChanged(float value)
@@ -182,7 +264,6 @@ public class CourseSettingsTabs : MonoBehaviour
         if (item == null) return;
 
         bool isEnabled = !excluded.Contains(item);
-        if (isEnabled && ActiveCount() <= 1) return; // 最低1コース保証
 
         if (isEnabled)
         {
@@ -226,9 +307,22 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         Initialize();
 
+        var enabledNames = GetEnabledSceneNames();
+
+        // 0コース表示中は、同期用データ生成時に0件のまま保持する
+        if (!checkBuildSettings && enabledNames.Count == 0)
+        {
+            return new TournamentSettingsData
+            {
+                enabledSceneNames = new List<string>(),
+                holeCount = 0,
+                selectedBiomeIndex = selectedBiomeIndex
+            };
+        }
+
         var raw = new TournamentSettingsData
         {
-            enabledSceneNames = GetEnabledSceneNames(),
+            enabledSceneNames = enabledNames,
             holeCount = holeCountSlider ? Mathf.RoundToInt(holeCountSlider.value) : 1,
             selectedBiomeIndex = selectedBiomeIndex
         };
@@ -243,6 +337,26 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         Initialize();
         if (incoming == null) return;
+
+        // ホスト側が0コースにしている場合は全コース無効として反映する
+        if (incoming.enabledSceneNames == null || incoming.enabledSceneNames.Count == 0)
+        {
+            excluded.Clear();
+            foreach (var item in spawnedItems)
+            {
+                if (item == null || item.Data == null) continue;
+                excluded.Add(item);
+                if (excludedCourseContent) item.transform.SetParent(excludedCourseContent, false);
+                item.SetEnabledState(false);
+            }
+
+            selectedBiomeIndex = Mathf.Clamp(incoming.selectedBiomeIndex, 0, Biomes.Length - 1);
+            UpdateBiomeLabel();
+            UpdateCounts();
+            UpdateHoleLimitWithoutNotify();
+            ApplyInteractableState();
+            return;
+        }
 
         var safeData = incoming.Sanitize(courseDatabase, checkBuildSettings: false);
         var enabledSet = new HashSet<string>(safeData.enabledSceneNames);
@@ -272,10 +386,19 @@ public class CourseSettingsTabs : MonoBehaviour
 
         if (holeCountSlider)
         {
-            int active = Mathf.Max(1, ActiveCount());
-            holeCountSlider.minValue = 1;
-            holeCountSlider.maxValue = active;
-            holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(safeData.holeCount, 1, active));
+            int active = ActiveCount();
+            if (active <= 0)
+            {
+                holeCountSlider.minValue = 0;
+                holeCountSlider.maxValue = 0;
+                holeCountSlider.SetValueWithoutNotify(0);
+            }
+            else
+            {
+                holeCountSlider.minValue = 1;
+                holeCountSlider.maxValue = active;
+                holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(safeData.holeCount, 1, active));
+            }
             UpdateHoleLabel(holeCountSlider.value);
         }
 
@@ -300,7 +423,7 @@ public class CourseSettingsTabs : MonoBehaviour
         return result;
     }
 
-    private int ActiveCount() => spawnedItems.Count - excluded.Count;
+    private int ActiveCount() => Mathf.Max(0, spawnedItems.Count - excluded.Count);
 
     private void UpdateCounts()
     {
@@ -312,16 +435,45 @@ public class CourseSettingsTabs : MonoBehaviour
 
     private void UpdateHoleLimitWithoutNotify()
     {
-        if (!holeCountSlider) return;
-        int active = Mathf.Max(1, ActiveCount());
-        holeCountSlider.maxValue = active;
-        holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(holeCountSlider.value, 1, active));
-        UpdateHoleLabel(holeCountSlider.value);
+        int active = ActiveCount();
+
+        if (holeCountSlider)
+        {
+            if (active <= 0)
+            {
+                holeCountSlider.minValue = 0;
+                holeCountSlider.maxValue = 0;
+                holeCountSlider.SetValueWithoutNotify(0);
+            }
+            else
+            {
+                holeCountSlider.minValue = 1;
+                holeCountSlider.maxValue = active;
+                holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(holeCountSlider.value, 1, active));
+            }
+
+            holeCountSlider.interactable = isEditable && active > 0;
+            UpdateHoleLabel(holeCountSlider.value);
+        }
+        else
+        {
+            UpdateHoleLabel(0);
+        }
     }
 
     private void UpdateHoleLabel(float value)
     {
-        if (holeCountLabel) holeCountLabel.text = Mathf.RoundToInt(value) + "/" + Mathf.Max(1, ActiveCount());
+        if (!holeCountLabel) return;
+
+        int active = ActiveCount();
+        if (active <= 0)
+        {
+            holeCountLabel.text = "0/0";
+        }
+        else
+        {
+            holeCountLabel.text = Mathf.Clamp(Mathf.RoundToInt(value), 1, active) + "/" + active;
+        }
     }
 
     public bool IsAnyPanelOpen =>

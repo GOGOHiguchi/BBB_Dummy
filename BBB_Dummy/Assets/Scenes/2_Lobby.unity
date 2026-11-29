@@ -20753,7 +20753,7 @@ MonoBehaviour:
   startButton: {fileID: 3383829344285751007}
   statusText: {fileID: 667412875}
   startButtonDisplayMode: 2
-  bringStartButtonToFront: 1
+  detachStartButtonToRootCanvas: 1
   enableEnterKeyForReady: 1
   gameManagerPrefab:
     RawGuidValue: e04b8ef8ac2279847a603b7fae28e3a1
@@ -58606,6 +58606,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4195913825666618541, guid: 362bda3c905ad4d429a6d1e5b6c62f15, type: 3}
       propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4884941710409499494, guid: 362bda3c905ad4d429a6d1e5b6c62f15, type: 3}
+      propertyPath: m_Value
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4884941710409499494, guid: 362bda3c905ad4d429a6d1e5b6c62f15, type: 3}
+      propertyPath: m_MinValue
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 4896466276299048489, guid: 362bda3c905ad4d429a6d1e5b6c62f15, type: 3}

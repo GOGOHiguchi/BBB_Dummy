@@ -21,8 +21,8 @@ public class LobbyManager : NetworkBehaviour
 
     [Header("BattleButton（対戦開始）表示設定")]
     [SerializeField] private StartButtonDisplayMode startButtonDisplayMode = StartButtonDisplayMode.AlwaysInLobby;
-    [Tooltip("同じ親Canvas内の他パネルより手前に表示する")]
-    [SerializeField] private bool bringStartButtonToFront = true;
+    [Tooltip("BattleButtonが別パネルの子にある場合でも、自動でルートCanvas直下・最前面に移動して全画面で共通表示する")]
+    [SerializeField] private bool detachStartButtonToRootCanvas = true;
 
     [Header("Ready入力設定")]
     [SerializeField] private bool enableEnterKeyForReady = true;
@@ -39,6 +39,7 @@ public class LobbyManager : NetworkBehaviour
     private bool isStartingMatch;
     private string latestSettingsJson;
     private int lastReadyToggleFrame = -1;
+    private bool wasTextInputFocusedLastFrame;
 
     private void OnEnable()
     {
@@ -78,12 +79,7 @@ public class LobbyManager : NetworkBehaviour
     {
         EnsureCourseSettingsReference();
         EnsureLobbyMenuReference();
-
-        Debug.Log(
-            $"[LobbyManager.Spawned] IsServer={Runner.IsServer}, " +
-            $"ObjectValid={Object != null && Object.IsValid}, " +
-            $"CourseSettingsTabs={(courseSettingsTabs != null ? courseSettingsTabs.name : "NULL")}"
-        );
+        EnsureStartButtonInFront();
 
         if (startButton != null)
         {
@@ -106,13 +102,31 @@ public class LobbyManager : NetworkBehaviour
         }
     }
 
+    private void EnsureStartButtonInFront()
+    {
+        if (startButton == null || !detachStartButtonToRootCanvas) return;
+
+        Canvas parentCanvas = startButton.GetComponentInParent<Canvas>(true);
+        if (parentCanvas == null) return;
+
+        Canvas rootCanvas = parentCanvas.rootCanvas;
+        if (rootCanvas == null) return;
+
+        if (startButton.transform.parent != rootCanvas.transform)
+        {
+            startButton.transform.SetParent(rootCanvas.transform, worldPositionStays: true);
+        }
+
+        startButton.transform.SetAsLastSibling();
+    }
+
     public void RefreshHostAuthorityUI()
     {
         EnsureCourseSettingsReference();
         EnsureLobbyMenuReference();
+        EnsureStartButtonInFront();
 
         bool isHost = IsLocalPlayerHost();
-        Debug.Log($"[LobbyManager.RefreshHostAuthorityUI] isHost={isHost}, tabs={(courseSettingsTabs != null ? courseSettingsTabs.name : "NULL")}");
 
         if (courseSettingsTabs != null)
             courseSettingsTabs.SetEditable(isHost);
@@ -121,7 +135,7 @@ public class LobbyManager : NetworkBehaviour
 
         if (startButton != null)
         {
-            startButton.interactable = isHost && !isStartingMatch && AreAllPlayersReady();
+            startButton.interactable = CanStartMatch();
         }
 
         if (isHost && courseSettingsTabs != null)
@@ -133,6 +147,18 @@ public class LobbyManager : NetworkBehaviour
     private bool IsLocalPlayerHost()
     {
         return Object != null && Object.IsValid && Runner != null && Runner.IsRunning && Runner.IsServer;
+    }
+
+    private bool HasEnabledCourses()
+    {
+        EnsureCourseSettingsReference();
+        if (courseSettingsTabs == null) return true;
+        return courseSettingsTabs.HasEnabledCourses;
+    }
+
+    private bool CanStartMatch()
+    {
+        return IsLocalPlayerHost() && !isStartingMatch && AreAllPlayersReady() && HasEnabledCourses();
     }
 
     private bool ShouldShowStartButton()
@@ -167,14 +193,9 @@ public class LobbyManager : NetworkBehaviour
             startButton.gameObject.SetActive(shouldShow);
         }
 
-        if (shouldShow && bringStartButtonToFront)
+        if (shouldShow)
         {
-            Transform buttonTransform = startButton.transform;
-            if (buttonTransform.parent != null &&
-                buttonTransform.GetSiblingIndex() != buttonTransform.parent.childCount - 1)
-            {
-                buttonTransform.SetAsLastSibling();
-            }
+            EnsureStartButtonInFront();
         }
     }
 
@@ -216,12 +237,8 @@ public class LobbyManager : NetworkBehaviour
         OnReceiveTournamentSettingsFromHost(settingsJson);
     }
 
-    /// <summary>
-    /// ネットワーク経由でホストの設定を受信した際にクライアント側で反映する。
-    /// </summary>
     public void OnReceiveTournamentSettingsFromHost(string settingsJson)
     {
-        // ホスト自身が遅延パケットで自分の最新設定を巻き戻すのを防ぐ
         if (IsLocalPlayerHost()) return;
         if (courseSettingsTabs == null || string.IsNullOrEmpty(settingsJson)) return;
 
@@ -247,7 +264,6 @@ public class LobbyManager : NetworkBehaviour
 
     private void ToggleReady()
     {
-        // 同一フレーム内での二重実行（UI Submit と Enterキー検知の同時発火）を防止
         if (lastReadyToggleFrame == Time.frameCount) return;
 
         if (localPlayer == null) FindLocalPlayer();
@@ -257,61 +273,73 @@ public class LobbyManager : NetworkBehaviour
         lastReadyToggleFrame = Time.frameCount;
         localPlayer.RpcSetReady(!localPlayer.IsReady);
 
-        // Readyボタンが選択状態のままだと次回Enter時にUI Submitと競合しやすいため選択解除
-        if (EventSystem.current != null &&
-            readyButton != null &&
-            EventSystem.current.currentSelectedGameObject == readyButton.gameObject)
+        if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null)
         {
-            EventSystem.current.SetSelectedGameObject(null);
+            GameObject selected = EventSystem.current.currentSelectedGameObject;
+            if (selected.GetComponent<TMP_InputField>() == null && selected.GetComponent<InputField>() == null)
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+            }
         }
 
         UpdateReadyUI();
     }
 
-    private void HandleReadyShortcutInput()
-    {
-        if (!enableEnterKeyForReady || isStartingMatch) return;
-        if (Keyboard.current == null) return;
-
-        bool enterPressed =
-            Keyboard.current.enterKey.wasPressedThisFrame ||
-            Keyboard.current.numpadEnterKey.wasPressedThisFrame;
-
-        if (!enterPressed) return;
-
-        if (IsBlockedByFocusedUI()) return;
-
-        if (readyButton != null && !readyButton.interactable) return;
-
-        ToggleReady();
-    }
-
-    private bool IsBlockedByFocusedUI()
+    private bool IsTextInputCurrentlyFocused()
     {
         if (EventSystem.current == null) return false;
 
         GameObject selected = EventSystem.current.currentSelectedGameObject;
         if (selected == null || !selected.activeInHierarchy) return false;
 
-        // ルーム名などの文字入力中はEnterでReadyを切り替えない
         var tmpInput = selected.GetComponent<TMP_InputField>();
         if (tmpInput != null && tmpInput.isFocused) return true;
 
         var legacyInput = selected.GetComponent<InputField>();
         if (legacyInput != null && legacyInput.isFocused) return true;
 
-        // Readyボタン以外のボタン・ドロップダウン選択中にEnterを押した際の競合を防ぐ
-        if (readyButton == null || selected != readyButton.gameObject)
+        return false;
+    }
+
+    private bool IsDropdownCurrentlyExpanded()
+    {
+        if (EventSystem.current == null) return false;
+
+        GameObject selected = EventSystem.current.currentSelectedGameObject;
+        if (selected == null || !selected.activeInHierarchy) return false;
+
+        var tmpDropdown = selected.GetComponentInParent<TMP_Dropdown>();
+        if (tmpDropdown != null && tmpDropdown.IsExpanded) return true;
+
+        return false;
+    }
+
+    private void HandleReadyShortcutInput()
+    {
+        bool isTextInputFocusedNow = IsTextInputCurrentlyFocused();
+
+        if (!enableEnterKeyForReady || isStartingMatch || Keyboard.current == null)
         {
-            if (selected.GetComponent<Button>() != null ||
-                selected.GetComponent<TMP_Dropdown>() != null ||
-                selected.GetComponent<Dropdown>() != null)
+            wasTextInputFocusedLastFrame = isTextInputFocusedNow;
+            return;
+        }
+
+        bool enterPressed =
+            Keyboard.current.enterKey.wasPressedThisFrame ||
+            Keyboard.current.numpadEnterKey.wasPressedThisFrame;
+
+        if (enterPressed &&
+            !isTextInputFocusedNow &&
+            !wasTextInputFocusedLastFrame &&
+            !IsDropdownCurrentlyExpanded())
+        {
+            if (readyButton == null || readyButton.interactable)
             {
-                return true;
+                ToggleReady();
             }
         }
 
-        return false;
+        wasTextInputFocusedLastFrame = isTextInputFocusedNow;
     }
 
     private void Update()
@@ -342,7 +370,7 @@ public class LobbyManager : NetworkBehaviour
 
         if (startButton != null && Runner.IsServer)
         {
-            startButton.interactable = !isStartingMatch && AreAllPlayersReady();
+            startButton.interactable = CanStartMatch();
         }
     }
 
@@ -365,8 +393,7 @@ public class LobbyManager : NetworkBehaviour
 
     private void OnStartGameClicked()
     {
-        if (!IsLocalPlayerHost() || isStartingMatch) return;
-        if (!AreAllPlayersReady()) return;
+        if (!CanStartMatch()) return;
 
         if (!gameManagerPrefab.IsValid)
         {
@@ -374,7 +401,6 @@ public class LobbyManager : NetworkBehaviour
             return;
         }
 
-        // 設定画面を閉じずに直接BattleButtonを押した場合でもルーム設定を反映
         EnsureLobbyMenuReference();
         if (lobbyMenuUI != null)
         {
@@ -384,6 +410,8 @@ public class LobbyManager : NetworkBehaviour
         TournamentSettingsData validated = null;
         if (courseSettingsTabs != null)
         {
+            if (!courseSettingsTabs.HasEnabledCourses) return;
+
             validated = courseSettingsTabs.BuildValidatedSettings(checkBuildSettings: true);
             if (validated.enabledSceneNames == null || validated.enabledSceneNames.Count == 0)
             {
@@ -391,7 +419,6 @@ public class LobbyManager : NetworkBehaviour
                 return;
             }
 
-            // 開始直前に最終確定設定をクライアントへ念押し同期
             latestSettingsJson = validated.ToJson();
             RpcBroadcastTournamentSettings(latestSettingsJson);
         }
@@ -399,7 +426,6 @@ public class LobbyManager : NetworkBehaviour
         isStartingMatch = true;
         if (startButton != null) startButton.interactable = false;
 
-        // GameManagerを先にスポーンして開始可否を確認する
         NetworkObject gmObj = Runner.Spawn(gameManagerPrefab);
         GameManager gm = gmObj != null ? gmObj.GetComponent<GameManager>() : null;
 
@@ -411,7 +437,6 @@ public class LobbyManager : NetworkBehaviour
             return;
         }
 
-        // ロビー用のプレイヤーオブジェクトを破棄
         foreach (var player in Runner.ActivePlayers)
         {
             var playerObj = Runner.GetPlayerObject(player);
