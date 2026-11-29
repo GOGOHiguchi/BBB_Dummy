@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Fusion;
 using UnityEngine;
@@ -13,27 +14,42 @@ public class GameManager : NetworkBehaviour
     // --- ネットワーク同期変数 ---
     [Networked] public GameState CurrentState { get; set; }
     [Networked] public int CurrentHole { get; set; } = 1;
+    [Networked] public int MaxHoles { get; set; } = 3;
     [Networked] public TickTimer StateTimer { get; set; }
     [Networked] public NetworkBool IsFirstHitClaimed { get; set; }
 
     [Header("設定")]
-    [SerializeField] private int maxHoles = 3;
-    
-    // ★ UIアニメーションの「3, 2, 1, GO! (消滅)」の全演出時間(4.2秒)に合わせて設定
-    [SerializeField] private float countdownTime = 4.5f; 
-    
+    [SerializeField] private int defaultMaxHoles = 3;
+
+    // UIアニメーションの「3, 2, 1, GO! (消滅)」の全演出時間(4.2秒)に合わせて設定
+    [SerializeField] private float countdownTime = 4.5f;
     [SerializeField] private float holeTimeLimit = 120f; // 1ホールの制限時間
     [SerializeField] private float resultTime = 10f; // リザルト画面の表示時間
 
-    [Header("シーン遷移設定")]
-    [Tooltip("3ホールのシーン名を順番に設定してください")]
+    [Header("シーン遷移設定（フォールバック用）")]
+    [Tooltip("CourseSettings未指定時に使用するデフォルトのシーン一覧")]
     [SerializeField] private List<string> holeSceneNames = new List<string>();
     [SerializeField] private string lobbySceneName = "LobbyScene";
+
+    [Header("Course Database")]
+    [SerializeField] private CourseDatabase courseDatabase;
 
     // FusionのNetworkDictionaryを使用して全クライアントにスコアを同期
     [Networked, Capacity(10)]
     public NetworkDictionary<PlayerRef, NetworkPlayerData> PlayerDatas { get; }
+
+    [Networked, Capacity(10)]
+    private NetworkDictionary<PlayerRef, NetworkBool> IntroReadyPlayers { get; }
+
+    [Networked, Capacity(10)]
+    private NetworkDictionary<PlayerRef, NetworkBool> SpawnedPlayers { get; }
+
     private float holeStartTime;
+    private readonly List<string> tournamentCourseQueue = new();
+    private bool isTournamentRunning;
+
+    public int CurrentHoleNumber => CurrentHole;
+    public int TotalHoles => MaxHoles;
 
     private void Awake()
     {
@@ -71,17 +87,6 @@ public class GameManager : NetworkBehaviour
     [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
     public void RpcSetPlayerName(PlayerRef player, string name)
     {
-        Debug.Log($"=== Name RPC START ===");
-        Debug.Log($"Target Player = {player}");
-        Debug.Log($"New Name      = {name}");
-
-        foreach (var kvp in PlayerDatas)
-        {
-            Debug.Log(
-                $"BEFORE  PlayerRef={kvp.Key}, Name={kvp.Value.PlayerName}"
-            );
-        }
-
         if (PlayerDatas.TryGet(player, out var data))
         {
             data.PlayerName = name;
@@ -96,23 +101,67 @@ public class GameManager : NetworkBehaviour
                 TotalScore = 0
             });
         }
-
-        foreach (var kvp in PlayerDatas)
-        {
-            Debug.Log(
-                $"AFTER   PlayerRef={kvp.Key}, Name={kvp.Value.PlayerName}"
-            );
-        }
-
-        Debug.Log($"=== Name RPC END ===");
     }
 
-    // ロビーから呼ばれる：ゲーム全体（3ホール）の開始
-    public void StartTournament()
+    /// <summary>既存呼び出しとの互換用（Inspectorのデフォルト設定で開始）</summary>
+    public bool StartTournament()
     {
-        if (!HasStateAuthority) return;
+        return StartTournament(null, shuffleCourses: false);
+    }
+
+    /// <summary>
+    /// ロビーから呼ばれる：コース設定を反映したトーナメント全体の開始
+    /// </summary>
+    public bool StartTournament(TournamentSettingsData rawSettings, bool shuffleCourses = true)
+    {
+        if (!HasStateAuthority)
+        {
+            Debug.LogWarning("[GameManager] 非ホストからの StartTournament 呼び出しを拒否しました。");
+            return false;
+        }
+
+        if (isTournamentRunning)
+        {
+            Debug.LogWarning("[GameManager] すでにトーナメントが進行中です。");
+            return false;
+        }
+
+        List<string> pool;
+        int requestedHoles;
+
+        if (rawSettings != null)
+        {
+            TournamentSettingsData validated = rawSettings.Sanitize(courseDatabase, checkBuildSettings: true);
+            pool = new List<string>(validated.enabledSceneNames);
+            requestedHoles = validated.holeCount;
+        }
+        else
+        {
+            pool = new List<string>(holeSceneNames);
+            requestedHoles = defaultMaxHoles;
+        }
+
+        if (pool.Count == 0)
+        {
+            Debug.LogError("[GameManager] 有効なマップシーンが存在しないため開始を中止しました。");
+            return false;
+        }
+
+        if (shuffleCourses)
+        {
+            Shuffle(pool);
+        }
+
+        tournamentCourseQueue.Clear();
+        int targetHoles = Mathf.Clamp(requestedHoles, 1, pool.Count);
+        for (int i = 0; i < targetHoles; i++)
+        {
+            tournamentCourseQueue.Add(pool[i]);
+        }
 
         CurrentHole = 1;
+        MaxHoles = tournamentCourseQueue.Count;
+        isTournamentRunning = true;
 
         // ロビーにいる全員をデータに登録
         foreach (var player in Runner.ActivePlayers)
@@ -120,24 +169,37 @@ public class GameManager : NetworkBehaviour
             RegisterPlayer(player);
         }
 
-        if (holeSceneNames.Count > 0)
+        UpdateSessionInGameProperty(true);
+
+        Debug.Log($"[GameManager] トーナメント開始: {MaxHoles}ホール / コース順: {string.Join(" -> ", tournamentCourseQueue)}");
+
+        CurrentState = GameState.Waiting;
+        LoadScene(tournamentCourseQueue[0]);
+        return true;
+    }
+
+    private static void Shuffle<T>(List<T> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
         {
-            LoadScene(holeSceneNames[0]);
-            CurrentState = GameState.Waiting;
-        }
-        else
-        {
-            Debug.LogError("ホールシーンが設定されていません。");
+            int j = UnityEngine.Random.Range(0, i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
         }
     }
 
-    // 各シーンロード完了時にBasicSpawnerから呼ばれる。
-    // イントロ終了報告が全プレイヤーから届くまでWaitingを維持する。
-    [Networked, Capacity(10)]
-    private NetworkDictionary<PlayerRef, NetworkBool> IntroReadyPlayers { get; }
+    private void UpdateSessionInGameProperty(bool isInGame)
+    {
+        if (!HasStateAuthority || Runner == null || !Runner.IsRunning || !Runner.SessionInfo.IsValid)
+            return;
 
-    [Networked, Capacity(10)]
-    private NetworkDictionary<PlayerRef, NetworkBool> SpawnedPlayers { get; }
+        var props = new Dictionary<string, SessionProperty>();
+        foreach (var kvp in Runner.SessionInfo.Properties)
+        {
+            props[kvp.Key] = kvp.Value;
+        }
+        props[MatchmakingKeys.IS_IN_GAME] = isInGame;
+        Runner.SessionInfo.UpdateCustomProperties(props);
+    }
 
     public bool AllPlayersSpawned
     {
@@ -204,7 +266,7 @@ public class GameManager : NetworkBehaviour
         foreach (PlayerRef player in Runner.ActivePlayers)
             IntroReadyPlayers.Add(player, false);
 
-        Debug.Log($"第 {CurrentHole} ホール準備完了。イントロ終了待ち ({IntroReadyPlayers.Count}人)");
+        Debug.Log($"第 {CurrentHole}/{MaxHoles} ホール準備完了。イントロ終了待ち ({IntroReadyPlayers.Count}人)");
     }
 
     // MapIntroControllerから各プレイヤーがローカルカメラ復帰完了時に呼び出す。
@@ -257,7 +319,7 @@ public class GameManager : NetworkBehaviour
             PlayerDatas.Set(kvp.Key, data);
         }
 
-        Debug.Log($"第 {CurrentHole} ホール開始カウントダウン！全員のカメラ復帰完了");
+        Debug.Log($"第 {CurrentHole}/{MaxHoles} ホール開始カウントダウン！全員のカメラ復帰完了");
     }
 
     public override void FixedUpdateNetwork()
@@ -267,13 +329,12 @@ public class GameManager : NetworkBehaviour
         switch (CurrentState)
         {
             case GameState.Countdown:
-                // 4.2秒経過（「GO!」が消えた瞬間）で即座に Playing に移行して制限時間（120秒）カウント開始
                 if (StateTimer.Expired(Runner))
                 {
                     CurrentState = GameState.Playing;
                     StateTimer = TickTimer.CreateFromSeconds(Runner, holeTimeLimit);
                     holeStartTime = Time.time;
-                    Debug.Log($"第 {CurrentHole} ホールスタート！ 制限時間スタート");
+                    Debug.Log($"第 {CurrentHole}/{MaxHoles} ホールスタート！ 制限時間スタート");
                 }
                 break;
 
@@ -291,7 +352,7 @@ public class GameManager : NetworkBehaviour
                 }
                 break;
 
-            case GameState.GameResult: // 最終結果表示後、ロビーへ
+            case GameState.GameResult:
                 if (StateTimer.Expired(Runner))
                 {
                     ReturnToLobby();
@@ -303,22 +364,19 @@ public class GameManager : NetworkBehaviour
     public void RegisterPinHit(PlayerRef player, int rawPinCount)
     {
         if (!HasStateAuthority || !PlayerDatas.TryGet(player, out var data)) return;
-        if (data.IsFinished) return; 
+        if (data.IsFinished) return;
 
         float multiplier = 1.0f;
         if (!IsFirstHitClaimed)
         {
             IsFirstHitClaimed = true;
             multiplier = 1.5f;
-            data.FirstPlaceCount++; // ★ 最初にフィニッシュした人 = 1位としてカウント
+            data.FirstPlaceCount++;
             Debug.Log($"Player {player} が最初のピン撃破！(1.5倍ボーナス・1位獲得)");
 
             if (CurrentState == GameState.Playing)
             {
-                // StateTimer の現在の残り時間を取得
                 float? remainingTimeOrNull = StateTimer.RemainingTime(Runner);
-                
-                // 残り時間が取得でき、かつ40秒より多い場合のみ、40秒に上書きする
                 if (remainingTimeOrNull.HasValue && remainingTimeOrNull.Value > 40f)
                 {
                     StateTimer = TickTimer.CreateFromSeconds(Runner, 40f);
@@ -331,30 +389,23 @@ public class GameManager : NetworkBehaviour
         data.CurrentHoleScore = finalScore;
         data.TotalScore += finalScore;
 
-        // BestHoleScore
         if (finalScore > data.BestHoleScore)
-        {
             data.BestHoleScore = finalScore;
-        }
 
-        // PinHitCount
         if (rawPinCount > 0) data.PinHitCount++;
 
-        // FinishTime
         float finishTime = Time.time - holeStartTime;
-
         data.TotalFinishTime += finishTime;
         data.FinishedHolesCount++;
-
         data.IsFinished = true;
 
         PlayerDatas.Set(player, data);
 
         Debug.Log(
-        $"Player {player} Finish! " +
-        $"Score={finalScore}, " +
-        $"FinishTime={finishTime:F2}s, " +
-        $"Average={data.AverageFinishTime:F2}s"
+            $"Player {player} Finish! " +
+            $"Score={finalScore}, " +
+            $"FinishTime={finishTime:F2}s, " +
+            $"Average={data.AverageFinishTime:F2}s"
         );
 
         if (CheckAllPlayersFinished())
@@ -378,13 +429,12 @@ public class GameManager : NetworkBehaviour
     {
         StateTimer = TickTimer.CreateFromSeconds(Runner, resultTime);
 
-        // まだ次のホールがある場合
-        if (CurrentHole < maxHoles && CurrentHole < holeSceneNames.Count)
+        if (CurrentHole < tournamentCourseQueue.Count)
         {
             CurrentState = GameState.HoleResult;
-            Debug.Log($"第 {CurrentHole} ホール終了！「次のホールまで」表示中");
+            Debug.Log($"第 {CurrentHole}/{MaxHoles} ホール終了！「次のホールまで」表示中");
         }
-        else // 全ホール終了（最終ホール）
+        else
         {
             CurrentState = GameState.GameResult;
             Debug.Log("全ホール終了！「ロビー帰還まで」表示中");
@@ -394,14 +444,14 @@ public class GameManager : NetworkBehaviour
     private void ProceedToNextHoleOrFinish()
     {
         CurrentState = GameState.Waiting;
-        // まだ次のホールがある場合
-        if (CurrentHole < maxHoles && CurrentHole < holeSceneNames.Count)
+
+        if (CurrentHole < tournamentCourseQueue.Count)
         {
-            string nextScene = holeSceneNames[CurrentHole];
+            string nextScene = tournamentCourseQueue[CurrentHole];
             CurrentHole++;
             LoadScene(nextScene);
         }
-        else // 全ホール終了
+        else
         {
             CurrentState = GameState.GameResult;
             StateTimer = TickTimer.CreateFromSeconds(Runner, resultTime);
@@ -411,9 +461,13 @@ public class GameManager : NetworkBehaviour
 
     private void ReturnToLobby()
     {
+        isTournamentRunning = false;
         CurrentState = GameState.Waiting;
+
         if (HasStateAuthority)
         {
+            UpdateSessionInGameProperty(false);
+
             foreach (var player in Runner.ActivePlayers)
             {
                 var playerObj = Runner.GetPlayerObject(player);
@@ -424,13 +478,14 @@ public class GameManager : NetworkBehaviour
                 }
             }
         }
+
         LoadScene(lobbySceneName);
         Runner.Despawn(Object); // GameManager自身の破棄
     }
 
     private void LoadScene(string scenePathOrName)
     {
-        int index = SceneUtility.GetBuildIndexByScenePath(scenePathOrName);
+        int index = ResolveBuildIndex(scenePathOrName);
         if (index >= 0)
         {
             Runner.LoadScene(SceneRef.FromIndex(index));
@@ -439,6 +494,26 @@ public class GameManager : NetworkBehaviour
         {
             Debug.LogError($"シーン '{scenePathOrName}' がBuild Settingsに登録されていません。");
         }
+    }
+
+    private static int ResolveBuildIndex(string scenePathOrName)
+    {
+        if (string.IsNullOrEmpty(scenePathOrName)) return -1;
+
+        int directIndex = SceneUtility.GetBuildIndexByScenePath(scenePathOrName);
+        if (directIndex >= 0) return directIndex;
+
+        string targetName = Path.GetFileNameWithoutExtension(scenePathOrName);
+        int count = SceneManager.sceneCountInBuildSettings;
+        for (int i = 0; i < count; i++)
+        {
+            string path = SceneUtility.GetScenePathByBuildIndex(i);
+            if (string.Equals(Path.GetFileNameWithoutExtension(path), targetName, System.StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 
     public void RegisterPlayer(PlayerRef player)
@@ -451,37 +526,28 @@ public class GameManager : NetworkBehaviour
 
     public void RegisterShot(PlayerRef player)
     {
-        if (!HasStateAuthority)
-            return;
-
-        if (!PlayerDatas.TryGet(player, out var data))
-            return;
+        if (!HasStateAuthority) return;
+        if (!PlayerDatas.TryGet(player, out var data)) return;
 
         data.ShotsToGoal++;
-
         PlayerDatas.Set(player, data);
     }
 
     public void RegisterHitDistance(PlayerRef player, float distance)
     {
-        if (!HasStateAuthority)
-            return;
-        if (!PlayerDatas.TryGet(player, out var data))
-            return;
+        if (!HasStateAuthority) return;
+        if (!PlayerDatas.TryGet(player, out var data)) return;
+
         if (distance > data.MaxHitDistance)
-        {
             data.MaxHitDistance = distance;
-        }
+
         PlayerDatas.Set(player, data);
     }
 
-    // ============================================
-    // ★ スタッツ記録用メソッド (ログ追加版)
-    // ============================================
     public void RecordItemPickup(PlayerRef player)
     {
         if (!HasStateAuthority) return;
-        
+
         if (PlayerDatas.TryGet(player, out var data))
         {
             data.ItemCount++;
@@ -500,7 +566,7 @@ public class GameManager : NetworkBehaviour
 
         if (PlayerDatas.TryGet(player, out var data))
         {
-            data.KnockoutAttempts++; 
+            data.KnockoutAttempts++;
             PlayerDatas.Set(player, data);
             Debug.Log($"[Stats] Player {player} が妨害アイテムを使用！ 試行回数: {data.KnockoutAttempts}");
         }
@@ -512,8 +578,8 @@ public class GameManager : NetworkBehaviour
 
         if (PlayerDatas.TryGet(player, out var data))
         {
-            data.InterferenceCount++; 
-            data.KnockoutSuccesses++; 
+            data.InterferenceCount++;
+            data.KnockoutSuccesses++;
             PlayerDatas.Set(player, data);
             Debug.Log($"[Stats] Player {player} の妨害が成功！ ノックアウト成功数: {data.KnockoutSuccesses} / 率: {data.KnockoutRate:F2}");
         }

@@ -67,6 +67,14 @@ public class MapIntroController : MonoBehaviour
     private void Awake()
     {
         if (introCamera != null) introCamera.enabled = false;
+
+        // シーン内の MapCourseInfo があれば正式マップ名を優先使用
+        var courseInfo = FindFirstObjectByType<MapCourseInfo>();
+        if (courseInfo != null && !string.IsNullOrWhiteSpace(courseInfo.OfficialMapName))
+        {
+            stageName = courseInfo.OfficialMapName;
+        }
+
         currentHoleNumber = Mathf.Max(1, fallbackHoleNumber);
         UpdateIntroInfoText();
         SetIntroInfoVisible(false);

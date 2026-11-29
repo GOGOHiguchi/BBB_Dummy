@@ -191083,6 +191083,53 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1101677676}
   m_Mesh: {fileID: -5100648875313457504, guid: 75d5e74f171c0ff459e09b14934162c2, type: 3}
+--- !u!1 &1103191861
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1103191863}
+  - component: {fileID: 1103191862}
+  m_Layer: 0
+  m_Name: MapInfo
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1103191862
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1103191861}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e515de9f3e206ec44a4ed4851e852cfc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapCourseInfo
+  officialMapName: "\u90FD\u5E02"
+  biome: 0
+  biomeCourseCount: 1
+--- !u!4 &1103191863
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1103191861}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 1
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1107592735
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -325873,6 +325920,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MapIntroController
   introCamera: {fileID: 1396586130}
   gameplayCamera: {fileID: 618352449}
+  cameraRoutes: []
   cameraPoints:
   - {fileID: 304151644}
   - {fileID: 1185033949}
@@ -325880,6 +325928,7 @@ MonoBehaviour:
   sidewaysArc: 2
   heightArc: 1
   usePointRotation: 1
+  routeTransitionDuration: 1
   loopReturnDuration: 1.5
   stageNameText: {fileID: 2012505170}
   holeText: {fileID: 332980881}
@@ -396145,3 +396194,4 @@ SceneRoots:
   - {fileID: 1589856873}
   - {fileID: 520879752}
   - {fileID: 1804140152}
+  - {fileID: 1103191863}

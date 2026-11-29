@@ -4,43 +4,45 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// Controls only UI objects assigned in the Inspector. It never creates UI.
 public class CourseSettingsTabs : MonoBehaviour
 {
-    [Serializable]
-    public class CourseItem
-    {
-        public Button button;
-        public TMP_Text label;
-        public string displayName;
-    }
-
     [Header("Tabs")]
     [SerializeField] private Button battleTabButton;
     [SerializeField] private Button courseTabButton;
+
     [Header("Panels")]
     [SerializeField] private GameObject battleSettingsPanel;
     [SerializeField] private GameObject courseSettingsPanel;
-    [Header("Existing course-list UI")]
+
+    [Header("Course Data & Prefab")]
+    [SerializeField] private CourseDatabase courseDatabase;
+    [SerializeField] private CourseUIItem courseUIPrefab;
+
+    [Header("Course-list UI")]
     [SerializeField] private Transform enabledCourseContent;
     [SerializeField] private Transform excludedCourseContent;
     [SerializeField] private Button enableAllCoursesButton;
     [SerializeField] private TMP_Text enabledCountLabel;
     [SerializeField] private TMP_Text excludedCountLabel;
-    [SerializeField] private CourseItem[] courseItems = Array.Empty<CourseItem>();
+
     [Header("Hole count")]
     [SerializeField] private Slider holeCountSlider;
     [SerializeField] private TMP_Text holeCountLabel;
+
     [Header("Biome buttons: 草原, 海岸, 砂漠, 雪原, 都市")]
     [SerializeField] private Button[] biomeButtons = new Button[5];
     [SerializeField] private TMP_Text biomeLabel;
 
     private static readonly string[] Biomes = { "草原", "海岸", "砂漠", "雪原", "都市" };
-    private static readonly Color EnabledColor = new(.28f, .62f, .38f);
-    private static readonly Color ExcludedColor = new(.56f, .57f, .58f);
-    private readonly HashSet<CourseItem> excluded = new();
+
+    private readonly List<CourseUIItem> spawnedItems = new();
+    private readonly HashSet<CourseUIItem> excluded = new();
     private int selectedBiomeIndex;
     private bool initialized;
+    private bool isEditable; // フェイルセーフ: 権限付与までは必ず編集不可
+
+    /// <summary>ホストが設定を変更したときに発火（LobbyManagerが購読してクライアントへ同期）</summary>
+    public event Action<TournamentSettingsData> OnSettingsChangedByHost;
 
     private void Awake() { Initialize(); }
 
@@ -48,16 +50,49 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         if (initialized) return;
         initialized = true;
+
         if (battleTabButton) battleTabButton.onClick.AddListener(ShowBattle);
         if (courseTabButton) courseTabButton.onClick.AddListener(ShowCourses);
         if (enableAllCoursesButton) enableAllCoursesButton.onClick.AddListener(EnableAll);
-        if (holeCountSlider) holeCountSlider.onValueChanged.AddListener(UpdateHoleLabel);
+        if (holeCountSlider) holeCountSlider.onValueChanged.AddListener(OnHoleSliderChanged);
+
         BindBiomeButtons();
         SetTabButtonsVisible(false);
-        SetupCourses();
+        BuildCourseList();
         SetupHoleSlider();
+        ApplyInteractableState();
         Close();
-        ValidateReferences();
+    }
+
+    /// <summary>ホスト権限の有無に応じてUIの編集可否を切り替える</summary>
+    public void SetEditable(bool editable)
+    {
+        Initialize();
+        isEditable = editable;
+        ApplyInteractableState();
+    }
+
+    private void ApplyInteractableState()
+    {
+        if (enableAllCoursesButton) enableAllCoursesButton.interactable = isEditable;
+        if (holeCountSlider) holeCountSlider.interactable = isEditable;
+
+        if (biomeButtons != null)
+        {
+            for (int i = 0; i < biomeButtons.Length; i++)
+            {
+                if (biomeButtons[i]) biomeButtons[i].interactable = isEditable;
+            }
+        }
+
+        foreach (var item in spawnedItems)
+        {
+            if (item == null) continue;
+            foreach (var btn in item.GetComponentsInChildren<Button>(true))
+            {
+                btn.interactable = isEditable;
+            }
+        }
     }
 
     private void BindBiomeButtons()
@@ -67,30 +102,56 @@ public class CourseSettingsTabs : MonoBehaviour
             int index = i;
             if (biomeButtons[i]) biomeButtons[i].onClick.AddListener(() => SelectBiome(index));
         }
-        if (biomeLabel) biomeLabel.text = "バイオーム：" + Biomes[selectedBiomeIndex];
+        UpdateBiomeLabel();
     }
 
     private void SelectBiome(int index)
     {
+        if (!isEditable) return;
         if (index < 0 || index >= Biomes.Length) return;
+
         selectedBiomeIndex = index;
-        if (biomeLabel) biomeLabel.text = "バイオーム：" + Biomes[index];
+        UpdateBiomeLabel();
+        NotifyHostSettingsChanged();
     }
 
-
-    private void SetupCourses()
+    private void UpdateBiomeLabel()
     {
+        if (biomeLabel)
+            biomeLabel.text = "バイオーム：" + Biomes[Mathf.Clamp(selectedBiomeIndex, 0, Biomes.Length - 1)];
+    }
+
+    private void BuildCourseList()
+    {
+        ClearContainer(enabledCourseContent);
+        ClearContainer(excludedCourseContent);
+        spawnedItems.Clear();
         excluded.Clear();
-        foreach (var item in courseItems)
+
+        if (courseDatabase == null || courseUIPrefab == null)
         {
-            if (item == null || item.button == null) continue;
-            if (string.IsNullOrWhiteSpace(item.displayName))
-                item.displayName = item.button.name.Replace("Button_", "");
-            item.button.onClick.AddListener(() => ToggleCourse(item));
-            if (enabledCourseContent) item.button.transform.SetParent(enabledCourseContent, false);
-            RefreshCourse(item, true);
+            Debug.LogWarning("[CourseSettingsTabs] CourseDatabase または CourseUI Prefab が未設定です。", this);
+            UpdateCounts();
+            return;
         }
+
+        foreach (var course in courseDatabase.Courses)
+        {
+            CourseUIItem item = Instantiate(courseUIPrefab, enabledCourseContent);
+            Sprite biomeSprite = courseDatabase.GetBiomeSprite(course.biome);
+            item.Setup(course, biomeSprite, ToggleCourse);
+            spawnedItems.Add(item);
+        }
+
         UpdateCounts();
+        ApplyInteractableState();
+    }
+
+    private void ClearContainer(Transform parent)
+    {
+        if (parent == null) return;
+        for (int i = parent.childCount - 1; i >= 0; i--)
+            Destroy(parent.GetChild(i).gameObject);
     }
 
     private void SetupHoleSlider()
@@ -99,70 +160,162 @@ public class CourseSettingsTabs : MonoBehaviour
         holeCountSlider.wholeNumbers = true;
         holeCountSlider.minValue = 1;
         holeCountSlider.maxValue = Mathf.Max(1, ActiveCount());
-        holeCountSlider.value = Mathf.Clamp(holeCountSlider.value, 1, holeCountSlider.maxValue);
+        holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(holeCountSlider.value, 1, holeCountSlider.maxValue));
         UpdateHoleLabel(holeCountSlider.value);
     }
 
-    private void ToggleCourse(CourseItem item)
+    private void OnHoleSliderChanged(float value)
     {
-        if (item == null || item.button == null) return;
+        if (!isEditable)
+        {
+            UpdateHoleLabel(holeCountSlider.value);
+            return;
+        }
+
+        UpdateHoleLabel(value);
+        NotifyHostSettingsChanged();
+    }
+
+    private void ToggleCourse(CourseUIItem item)
+    {
+        if (!isEditable) return; // 二重ガード
+        if (item == null) return;
+
         bool isEnabled = !excluded.Contains(item);
-        if (isEnabled && ActiveCount() <= 1) return;
+        if (isEnabled && ActiveCount() <= 1) return; // 最低1コース保証
+
         if (isEnabled)
         {
             excluded.Add(item);
-            if (excludedCourseContent) item.button.transform.SetParent(excludedCourseContent, false);
+            if (excludedCourseContent) item.transform.SetParent(excludedCourseContent, false);
         }
         else
         {
             excluded.Remove(item);
-            if (enabledCourseContent) item.button.transform.SetParent(enabledCourseContent, false);
+            if (enabledCourseContent) item.transform.SetParent(enabledCourseContent, false);
         }
-        RefreshCourse(item, !excluded.Contains(item));
+
+        item.SetEnabledState(!excluded.Contains(item));
         UpdateCounts();
-        UpdateHoleLimit();
+        UpdateHoleLimitWithoutNotify();
+        NotifyHostSettingsChanged();
     }
 
     private void EnableAll()
     {
+        if (!isEditable) return; // 二重ガード
+        if (excluded.Count == 0) return;
+
         excluded.Clear();
-        foreach (var item in courseItems)
+        foreach (var item in spawnedItems)
         {
-            if (item == null || item.button == null) continue;
-            if (enabledCourseContent) item.button.transform.SetParent(enabledCourseContent, false);
-            RefreshCourse(item, true);
+            if (item == null) continue;
+            if (enabledCourseContent) item.transform.SetParent(enabledCourseContent, false);
+            item.SetEnabledState(true);
         }
+
         UpdateCounts();
-        UpdateHoleLimit();
+        UpdateHoleLimitWithoutNotify();
+        NotifyHostSettingsChanged();
     }
 
-    private int ActiveCount()
+    /// <summary>
+    /// 現在のUI状態から整合性チェック済みの設定データを生成する（ホスト送信・試合開始用）。
+    /// </summary>
+    public TournamentSettingsData BuildValidatedSettings(bool checkBuildSettings = true)
     {
-        int total = 0;
-        foreach (var item in courseItems) if (item != null && item.button != null && !excluded.Contains(item)) total++;
-        return total;
+        Initialize();
+
+        var raw = new TournamentSettingsData
+        {
+            enabledSceneNames = GetEnabledSceneNames(),
+            holeCount = holeCountSlider ? Mathf.RoundToInt(holeCountSlider.value) : 1,
+            selectedBiomeIndex = selectedBiomeIndex
+        };
+
+        return raw.Sanitize(courseDatabase, checkBuildSettings);
     }
 
-    private void RefreshCourse(CourseItem item, bool isEnabled)
+    /// <summary>
+    /// ホストから受信した設定をクライアント側のUIへ反映する（イベント再発火なし）。
+    /// </summary>
+    public void ApplySyncedSettings(TournamentSettingsData incoming)
     {
-        if (item.label) item.label.text = item.displayName + (isEnabled ? "  ✓ 有効" : "  × 除外");
-        var image = item.button ? item.button.GetComponent<Image>() : null;
-        if (image) image.color = isEnabled ? EnabledColor : ExcludedColor;
+        Initialize();
+        if (incoming == null) return;
+
+        var safeData = incoming.Sanitize(courseDatabase, checkBuildSettings: false);
+        var enabledSet = new HashSet<string>(safeData.enabledSceneNames);
+
+        excluded.Clear();
+        foreach (var item in spawnedItems)
+        {
+            if (item == null || item.Data == null) continue;
+
+            bool shouldEnable = enabledSet.Contains(item.Data.sceneName);
+            if (shouldEnable)
+            {
+                if (enabledCourseContent) item.transform.SetParent(enabledCourseContent, false);
+                item.SetEnabledState(true);
+            }
+            else
+            {
+                excluded.Add(item);
+                if (excludedCourseContent) item.transform.SetParent(excludedCourseContent, false);
+                item.SetEnabledState(false);
+            }
+        }
+
+        selectedBiomeIndex = Mathf.Clamp(safeData.selectedBiomeIndex, 0, Biomes.Length - 1);
+        UpdateBiomeLabel();
+        UpdateCounts();
+
+        if (holeCountSlider)
+        {
+            int active = Mathf.Max(1, ActiveCount());
+            holeCountSlider.minValue = 1;
+            holeCountSlider.maxValue = active;
+            holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(safeData.holeCount, 1, active));
+            UpdateHoleLabel(holeCountSlider.value);
+        }
+
+        ApplyInteractableState();
     }
+
+    private void NotifyHostSettingsChanged()
+    {
+        if (!isEditable) return;
+        OnSettingsChangedByHost?.Invoke(BuildValidatedSettings(checkBuildSettings: false));
+    }
+
+    /// <summary>現在有効になっているコースのシーン名一覧を取得する（GameManager連携用）</summary>
+    public List<string> GetEnabledSceneNames()
+    {
+        var result = new List<string>();
+        foreach (var item in spawnedItems)
+        {
+            if (item != null && !excluded.Contains(item) && item.Data != null)
+                result.Add(item.Data.sceneName);
+        }
+        return result;
+    }
+
+    private int ActiveCount() => spawnedItems.Count - excluded.Count;
 
     private void UpdateCounts()
     {
         int enabled = ActiveCount();
-        int total = courseItems.Length;
-        if (enabledCountLabel) enabledCountLabel.text = "有効 (" + enabled + ")";
-        if (excludedCountLabel) excludedCountLabel.text = "無効 (" + (total - enabled) + ")";
+        int total = spawnedItems.Count;
+        if (enabledCountLabel) enabledCountLabel.text = $"有効 ({enabled})";
+        if (excludedCountLabel) excludedCountLabel.text = $"無効 ({total - enabled})";
     }
 
-    private void UpdateHoleLimit()
+    private void UpdateHoleLimitWithoutNotify()
     {
         if (!holeCountSlider) return;
-        holeCountSlider.maxValue = Mathf.Max(1, ActiveCount());
-        holeCountSlider.value = Mathf.Clamp(holeCountSlider.value, 1, holeCountSlider.maxValue);
+        int active = Mathf.Max(1, ActiveCount());
+        holeCountSlider.maxValue = active;
+        holeCountSlider.SetValueWithoutNotify(Mathf.Clamp(holeCountSlider.value, 1, active));
         UpdateHoleLabel(holeCountSlider.value);
     }
 
@@ -177,8 +330,14 @@ public class CourseSettingsTabs : MonoBehaviour
 
     public void Open()
     {
+        Initialize();
         SetTabButtonsVisible(true);
         ShowBattle();
+        ApplyInteractableState();
+
+        // ロビー操作でカーソルがロックされている場合の対策
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     public void Close()
@@ -204,17 +363,5 @@ public class CourseSettingsTabs : MonoBehaviour
     {
         if (battleTabButton) battleTabButton.gameObject.SetActive(visible);
         if (courseTabButton) courseTabButton.gameObject.SetActive(visible);
-    }
-
-    private void ValidateReferences()
-    {
-        if (!battleTabButton) Debug.LogWarning("[CourseSettingsTabs] Battle tab is unassigned.", this);
-        if (!courseTabButton) Debug.LogWarning("[CourseSettingsTabs] Course tab is unassigned.", this);
-        if (!battleSettingsPanel) Debug.LogWarning("[CourseSettingsTabs] Battle panel is unassigned.", this);
-        if (!courseSettingsPanel) Debug.LogWarning("[CourseSettingsTabs] Course panel is unassigned.", this);
-        if (!enabledCourseContent) Debug.LogWarning("[CourseSettingsTabs] Enabled content is unassigned.", this);
-        if (!excludedCourseContent) Debug.LogWarning("[CourseSettingsTabs] Excluded content is unassigned.", this);
-        if (biomeButtons.Length != 5) Debug.LogWarning("[CourseSettingsTabs] Assign five biome buttons in order: 草原/海岸/砂漠/雪原/都市.", this);
-        if (courseItems.Length == 0) Debug.LogWarning("[CourseSettingsTabs] Course button list is empty.", this);
     }
 }

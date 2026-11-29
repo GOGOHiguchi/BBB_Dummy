@@ -20754,6 +20754,7 @@ MonoBehaviour:
   statusText: {fileID: 667412875}
   gameManagerPrefab:
     RawGuidValue: e04b8ef8ac2279847a603b7fae28e3a1
+  courseSettingsTabs: {fileID: 0}
 --- !u!4 &736920004
 Transform:
   m_ObjectHideFlags: 0
@@ -45051,15 +45052,13 @@ MonoBehaviour:
   courseTabButton: {fileID: 481779739789141733}
   battleSettingsPanel: {fileID: 5520486445678221646}
   courseSettingsPanel: {fileID: 5319775447402116505}
+  courseDatabase: {fileID: 11400000, guid: d643df65d8a03994f9fde55174be990e, type: 2}
+  courseUIPrefab: {fileID: 331927299561802715, guid: 74539123dbeba5643b7944c09272c930, type: 3}
   enabledCourseContent: {fileID: 847383663550455905}
   excludedCourseContent: {fileID: 7053766479543790280}
   enableAllCoursesButton: {fileID: 1661989981367205451}
   enabledCountLabel: {fileID: 8615126207749520910}
   excludedCountLabel: {fileID: 6362455955560929461}
-  courseItems:
-  - button: {fileID: 0}
-    label: {fileID: 0}
-    displayName: 
   holeCountSlider: {fileID: 2923065344185570535}
   holeCountLabel: {fileID: 2083817721163642749}
   biomeButtons:

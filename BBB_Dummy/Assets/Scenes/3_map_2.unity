@@ -346243,6 +346243,53 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2027484455}
   m_Mesh: {fileID: -5100648875313457504, guid: 75d5e74f171c0ff459e09b14934162c2, type: 3}
+--- !u!1 &2028229729
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2028229731}
+  - component: {fileID: 2028229730}
+  m_Layer: 0
+  m_Name: MapInfo
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2028229730
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2028229729}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e515de9f3e206ec44a4ed4851e852cfc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MapCourseInfo
+  officialMapName: "\u76F4\u7DDA\u9053\u8DEF"
+  biome: 4
+  biomeCourseCount: 2
+--- !u!4 &2028229731
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2028229729}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 1
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2028263140
 GameObject:
   m_ObjectHideFlags: 0
@@ -347930,6 +347977,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MapIntroController
   introCamera: {fileID: 1775745937}
   gameplayCamera: {fileID: 1393393430}
+  cameraRoutes: []
   cameraPoints:
   - {fileID: 615362504}
   - {fileID: 1975245642}
@@ -347937,6 +347985,7 @@ MonoBehaviour:
   sidewaysArc: 2
   heightArc: 1
   usePointRotation: 1
+  routeTransitionDuration: 1
   loopReturnDuration: 1.5
   stageNameText: {fileID: 1749873148}
   holeText: {fileID: 1925501204}
@@ -370942,3 +370991,4 @@ SceneRoots:
   - {fileID: 1301497701}
   - {fileID: 904943705}
   - {fileID: 2035138826}
+  - {fileID: 2028229731}

@@ -47,9 +47,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameManager
   _CurrentState: 0
   _CurrentHole: 0
+  _MaxHoles: 3
   _IsFirstHitClaimed:
     RawValue: 0
-  maxHoles: 3
+  defaultMaxHoles: 3
   countdownTime: 4.2
   holeTimeLimit: 300
   resultTime: 5
@@ -58,6 +59,7 @@ MonoBehaviour:
   - 3_Map_2
   - 3_Map_3
   lobbySceneName: 2_Lobby
+  courseDatabase: {fileID: 11400000, guid: d643df65d8a03994f9fde55174be990e, type: 2}
   _PlayerDatas:
     _items: []
 --- !u!114 &3598231187834163756
