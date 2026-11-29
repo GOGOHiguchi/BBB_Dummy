@@ -1,29 +1,49 @@
 using Fusion;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class LobbyManager : NetworkBehaviour
 {
+    public enum StartButtonDisplayMode
+    {
+        AlwaysInLobby,          // ロビー通常画面・メニュー・設定画面すべてをまたいで常時表示（ホストのみ）
+        WhenMenuOrSettingsOpen, // メニューまたは対戦/コース設定が開いている間のみ表示（ホストのみ）
+        WhenSettingsOpenOnly    // 対戦設定・コース設定のどちらかが開いている間のみ表示（ホストのみ）
+    }
+
     [Header("UI参照")]
     [SerializeField] private Button readyButton;
     [SerializeField] private Button startButton;
     [SerializeField] private TMP_Text statusText;
 
+    [Header("BattleButton（対戦開始）表示設定")]
+    [SerializeField] private StartButtonDisplayMode startButtonDisplayMode = StartButtonDisplayMode.AlwaysInLobby;
+    [Tooltip("同じ親Canvas内の他パネルより手前に表示する")]
+    [SerializeField] private bool bringStartButtonToFront = true;
+
+    [Header("Ready入力設定")]
+    [SerializeField] private bool enableEnterKeyForReady = true;
+
     [Header("ゲームマネージャー設定")]
     [Tooltip("試合へ遷移する際にスポーンさせるGameManagerのプレハブ")]
     [SerializeField] private NetworkPrefabRef gameManagerPrefab;
 
-    [Header("Course Settings連携")]
+    [Header("UI連携")]
     [SerializeField] private CourseSettingsTabs courseSettingsTabs;
+    [SerializeField] private LobbyMenuUI lobbyMenuUI;
 
     private PlayerMovement localPlayer;
     private bool isStartingMatch;
     private string latestSettingsJson;
+    private int lastReadyToggleFrame = -1;
 
     private void OnEnable()
     {
         EnsureCourseSettingsReference();
+        EnsureLobbyMenuReference();
     }
 
     private void OnDisable()
@@ -36,21 +56,28 @@ public class LobbyManager : NetworkBehaviour
     {
         if (courseSettingsTabs == null)
         {
-            // 非アクティブなオブジェクトも含めてシーン内から自動検索
             courseSettingsTabs = FindFirstObjectByType<CourseSettingsTabs>(FindObjectsInactive.Include);
         }
 
         if (courseSettingsTabs != null)
         {
-            // 二重登録を防ぎつつイベントを購読
             courseSettingsTabs.OnSettingsChangedByHost -= HandleHostSettingsChanged;
             courseSettingsTabs.OnSettingsChangedByHost += HandleHostSettingsChanged;
+        }
+    }
+
+    private void EnsureLobbyMenuReference()
+    {
+        if (lobbyMenuUI == null)
+        {
+            lobbyMenuUI = FindFirstObjectByType<LobbyMenuUI>(FindObjectsInactive.Include);
         }
     }
 
     public override void Spawned()
     {
         EnsureCourseSettingsReference();
+        EnsureLobbyMenuReference();
 
         Debug.Log(
             $"[LobbyManager.Spawned] IsServer={Runner.IsServer}, " +
@@ -60,7 +87,6 @@ public class LobbyManager : NetworkBehaviour
 
         if (startButton != null)
         {
-            startButton.gameObject.SetActive(Runner.IsServer);
             startButton.onClick.RemoveListener(OnStartGameClicked);
             startButton.onClick.AddListener(OnStartGameClicked);
         }
@@ -83,6 +109,7 @@ public class LobbyManager : NetworkBehaviour
     public void RefreshHostAuthorityUI()
     {
         EnsureCourseSettingsReference();
+        EnsureLobbyMenuReference();
 
         bool isHost = IsLocalPlayerHost();
         Debug.Log($"[LobbyManager.RefreshHostAuthorityUI] isHost={isHost}, tabs={(courseSettingsTabs != null ? courseSettingsTabs.name : "NULL")}");
@@ -90,9 +117,10 @@ public class LobbyManager : NetworkBehaviour
         if (courseSettingsTabs != null)
             courseSettingsTabs.SetEditable(isHost);
 
+        UpdateStartButtonVisibility();
+
         if (startButton != null)
         {
-            startButton.gameObject.SetActive(isHost);
             startButton.interactable = isHost && !isStartingMatch && AreAllPlayersReady();
         }
 
@@ -105,6 +133,49 @@ public class LobbyManager : NetworkBehaviour
     private bool IsLocalPlayerHost()
     {
         return Object != null && Object.IsValid && Runner != null && Runner.IsRunning && Runner.IsServer;
+    }
+
+    private bool ShouldShowStartButton()
+    {
+        if (!IsLocalPlayerHost()) return false;
+
+        switch (startButtonDisplayMode)
+        {
+            case StartButtonDisplayMode.AlwaysInLobby:
+                return true;
+
+            case StartButtonDisplayMode.WhenMenuOrSettingsOpen:
+                EnsureLobbyMenuReference();
+                return lobbyMenuUI != null && (lobbyMenuUI.IsMenuOpen || lobbyMenuUI.IsSettingsOpen);
+
+            case StartButtonDisplayMode.WhenSettingsOpenOnly:
+                EnsureLobbyMenuReference();
+                return lobbyMenuUI != null && lobbyMenuUI.IsSettingsOpen;
+
+            default:
+                return true;
+        }
+    }
+
+    private void UpdateStartButtonVisibility()
+    {
+        if (startButton == null) return;
+
+        bool shouldShow = ShouldShowStartButton();
+        if (startButton.gameObject.activeSelf != shouldShow)
+        {
+            startButton.gameObject.SetActive(shouldShow);
+        }
+
+        if (shouldShow && bringStartButtonToFront)
+        {
+            Transform buttonTransform = startButton.transform;
+            if (buttonTransform.parent != null &&
+                buttonTransform.GetSiblingIndex() != buttonTransform.parent.childCount - 1)
+            {
+                buttonTransform.SetAsLastSibling();
+            }
+        }
     }
 
     private void HandleHostSettingsChanged(TournamentSettingsData settings)
@@ -171,16 +242,84 @@ public class LobbyManager : NetworkBehaviour
 
     private void OnReadyClicked()
     {
-        if (localPlayer == null) FindLocalPlayer();
-        if (localPlayer == null) return;
+        ToggleReady();
+    }
 
+    private void ToggleReady()
+    {
+        // 同一フレーム内での二重実行（UI Submit と Enterキー検知の同時発火）を防止
+        if (lastReadyToggleFrame == Time.frameCount) return;
+
+        if (localPlayer == null) FindLocalPlayer();
+        if (localPlayer == null || localPlayer.Object == null || !localPlayer.Object.IsValid || !localPlayer.IsPlayerSpawned)
+            return;
+
+        lastReadyToggleFrame = Time.frameCount;
         localPlayer.RpcSetReady(!localPlayer.IsReady);
+
+        // Readyボタンが選択状態のままだと次回Enter時にUI Submitと競合しやすいため選択解除
+        if (EventSystem.current != null &&
+            readyButton != null &&
+            EventSystem.current.currentSelectedGameObject == readyButton.gameObject)
+        {
+            EventSystem.current.SetSelectedGameObject(null);
+        }
+
         UpdateReadyUI();
+    }
+
+    private void HandleReadyShortcutInput()
+    {
+        if (!enableEnterKeyForReady || isStartingMatch) return;
+        if (Keyboard.current == null) return;
+
+        bool enterPressed =
+            Keyboard.current.enterKey.wasPressedThisFrame ||
+            Keyboard.current.numpadEnterKey.wasPressedThisFrame;
+
+        if (!enterPressed) return;
+
+        if (IsBlockedByFocusedUI()) return;
+
+        if (readyButton != null && !readyButton.interactable) return;
+
+        ToggleReady();
+    }
+
+    private bool IsBlockedByFocusedUI()
+    {
+        if (EventSystem.current == null) return false;
+
+        GameObject selected = EventSystem.current.currentSelectedGameObject;
+        if (selected == null || !selected.activeInHierarchy) return false;
+
+        // ルーム名などの文字入力中はEnterでReadyを切り替えない
+        var tmpInput = selected.GetComponent<TMP_InputField>();
+        if (tmpInput != null && tmpInput.isFocused) return true;
+
+        var legacyInput = selected.GetComponent<InputField>();
+        if (legacyInput != null && legacyInput.isFocused) return true;
+
+        // Readyボタン以外のボタン・ドロップダウン選択中にEnterを押した際の競合を防ぐ
+        if (readyButton == null || selected != readyButton.gameObject)
+        {
+            if (selected.GetComponent<Button>() != null ||
+                selected.GetComponent<TMP_Dropdown>() != null ||
+                selected.GetComponent<Dropdown>() != null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void Update()
     {
         if (Object == null || !Object.IsValid || Runner == null || !Runner.IsRunning) return;
+
+        HandleReadyShortcutInput();
+        UpdateStartButtonVisibility();
         UpdateReadyUI();
     }
 
@@ -233,6 +372,13 @@ public class LobbyManager : NetworkBehaviour
         {
             Debug.LogError("[LobbyManager] GameManagerプレハブが設定されていません。");
             return;
+        }
+
+        // 設定画面を閉じずに直接BattleButtonを押した場合でもルーム設定を反映
+        EnsureLobbyMenuReference();
+        if (lobbyMenuUI != null)
+        {
+            lobbyMenuUI.ApplyCurrentSessionSettings();
         }
 
         TournamentSettingsData validated = null;

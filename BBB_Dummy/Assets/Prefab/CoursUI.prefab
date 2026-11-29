@@ -230,7 +230,7 @@ MonoBehaviour:
   m_text: "\u5EC3\u5DE5\u5834"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 661343c443f07a148bc26398afde4ec3, type: 2}
-  m_sharedMaterial: {fileID: -5408995964681882775, guid: 661343c443f07a148bc26398afde4ec3, type: 2}
+  m_sharedMaterial: {fileID: 2100000, guid: 33c2dc6b060a2d146b7d71f759cc4e25, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []

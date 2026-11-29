@@ -38,6 +38,15 @@ public class LobbyMenuUI : NetworkBehaviour
     private CourseSettingsTabs courseSettingsTabs;
     private bool isMenuOpen = false;
     private string currentJoinCode = "";
+    public bool IsMenuOpen => menuPanel != null && menuPanel.activeSelf;
+    public bool IsSettingsOpen => courseSettingsTabs != null
+        ? courseSettingsTabs.IsAnyPanelOpen
+        : (battleSettingsPanel != null && battleSettingsPanel.activeSelf);
+
+    public void ApplyCurrentSessionSettings()
+    {
+        ApplySessionSettings();
+    }
 
     public override void Spawned()
     {
