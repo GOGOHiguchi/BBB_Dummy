@@ -264,6 +264,7 @@ MonoBehaviour:
   powerMaxVelocity: 56
   curveMaxVelocity: 57
   curveForce: 15
+  hookStartDelay: 2
   speedPhysicMaterial: {fileID: 0}
   powerPhysicMaterial: {fileID: 0}
   curvePhysicMaterial: {fileID: 0}

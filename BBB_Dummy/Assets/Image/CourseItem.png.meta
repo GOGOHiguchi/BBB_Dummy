@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 7e18e106da42a844ea47fd6caf6ee935
+guid: d6dfb4a90de87454dba2dc72794a2488
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -112,8 +112,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 85f1dd9553a6a174e9aad19bfa45eefb
-      internalID: 1877528996
+      spriteID: 70810b58682591f44b5a810920a993e0
+      internalID: 1648542123
       vertices: []
       indices: 
       edges: []
@@ -122,8 +122,8 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 5e97eb03825dee720800000000000000
-    internalID: 1537655665
+    spriteID: 8fbac6331e0de0544ad9d58ab28788db
+    internalID: 0
     vertices: []
     indices: 
     edges: []
@@ -132,7 +132,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      CourseItem_0: 1877528996
+      CourseItem_0: 1648542123
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

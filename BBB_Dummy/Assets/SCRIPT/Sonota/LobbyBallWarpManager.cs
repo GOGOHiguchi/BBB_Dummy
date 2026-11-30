@@ -14,6 +14,9 @@ public class LobbyBallWarpManager : MonoBehaviour
     [Tooltip("ラインを超えてからワープするまでの待機時間（秒）")]
     [SerializeField] private float warpDelay = 2.0f;
 
+    [Tooltip("ワープする何秒前にボールを透明（非表示）にするか")]
+    [SerializeField] private float hideBeforeWarpTime = 0.75f;
+
     [Header("ワープ先の位置設定")]
     [Tooltip("チェックを入れると、YとZはそのまま（または指定高さ）でXだけ「Return X」に書き換える。\n外すと下の「Return Point」の座標にワープする")]
     [SerializeField] private bool warpOnlyX = true;
@@ -41,6 +44,9 @@ public class LobbyBallWarpManager : MonoBehaviour
     // ボールごとの「ワープ予定時刻（Time.time）」を記録する辞書
     private readonly Dictionary<BowlingBall, float> _pendingWarps = new Dictionary<BowlingBall, float>();
 
+    // 非表示にしたボールを確実に再表示できるよう管理するセット
+    private readonly HashSet<BowlingBall> _hiddenBalls = new HashSet<BowlingBall>();
+
     private void FixedUpdate()
     {
         // 新しくスポーンしたプレイヤーのボールも拾えるよう、1秒ごとに一覧を更新
@@ -59,18 +65,14 @@ public class LobbyBallWarpManager : MonoBehaviour
             if (!string.IsNullOrEmpty(targetBallTag) && !ball.CompareTag(targetBallTag))
                 continue;
 
-            // プレイヤーが手に持っている最中のボールは対象外（待機予約があれば解除）
+            // プレイヤーが手に持っている最中のボールは対象外（待機予約があれば解除し、隠れていれば再表示）
             Rigidbody rb = ball.GetComponent<Rigidbody>();
             if (rb != null && rb.isKinematic)
             {
                 _pendingWarps.Remove(ball);
+                SetBallVisible(ball, true);
                 continue;
             }
-
-            // ネットワーク同期オブジェクトの場合、権限のないクライアント側では動かさない
-            NetworkObject netObj = ball.GetComponent<NetworkObject>();
-            if (netObj != null && netObj.IsValid && !netObj.HasStateAuthority)
-                continue;
 
             // X軸の判定ラインを超えたかチェック
             float currentX = ball.transform.position.x;
@@ -83,19 +85,65 @@ public class LobbyBallWarpManager : MonoBehaviour
                 // まだワープ予約されていなければ、現在時刻 + warpDelay 秒後に予約する
                 if (!_pendingWarps.TryGetValue(ball, out float warpTime))
                 {
-                    _pendingWarps[ball] = Time.time + warpDelay;
+                    warpTime = Time.time + warpDelay;
+                    _pendingWarps[ball] = warpTime;
                 }
-                // 予約時刻になったらワープ実行
-                else if (Time.time >= warpTime)
+
+                float remainingTime = warpTime - Time.time;
+
+                // ワープする hideBeforeWarpTime（0.75秒）前になったら透明（非表示）にする
+                if (remainingTime <= hideBeforeWarpTime && remainingTime > 0f)
+                {
+                    SetBallVisible(ball, false);
+                }
+
+                // 予約時刻になったらワープ実行＆再表示
+                if (remainingTime <= 0f)
                 {
                     _pendingWarps.Remove(ball);
-                    WarpBall(ball.transform, rb);
+
+                    // 座標移動は権限を持つ側（StateAuthority）のみ実行
+                    NetworkObject netObj = ball.GetComponent<NetworkObject>();
+                    if (netObj == null || !netObj.IsValid || netObj.HasStateAuthority)
+                    {
+                        WarpBall(ball.transform, rb);
+                    }
+
+                    // ワープ先で再表示
+                    SetBallVisible(ball, true);
                 }
             }
             else
             {
-                // ラインより手前に戻っていたら予約をリセット
+                // ラインより手前に戻っていたら予約をリセットして確実に表示状態に戻す
                 _pendingWarps.Remove(ball);
+                SetBallVisible(ball, true);
+            }
+        }
+    }
+
+    private void SetBallVisible(BowlingBall ball, bool visible)
+    {
+        if (ball == null) return;
+
+        if (!visible)
+        {
+            if (_hiddenBalls.Contains(ball)) return;
+            _hiddenBalls.Add(ball);
+        }
+        else
+        {
+            if (!_hiddenBalls.Contains(ball)) return;
+            _hiddenBalls.Remove(ball);
+        }
+
+        // ボール本体および子オブジェクトのすべてのRenderer（見た目）を切り替える
+        Renderer[] renderers = ball.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            if (renderers[i] != null)
+            {
+                renderers[i].enabled = visible;
             }
         }
     }

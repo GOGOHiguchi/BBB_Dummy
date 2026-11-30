@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Fusion;
 
@@ -6,6 +7,19 @@ public class RocketProjectileController : NetworkBehaviour
     [Header("移動設定")]
     public float speed = 25f;
     public float lifeTime = 5f;
+
+    [Header("ノックバック・スタン設定")]
+    [Tooltip("爆発の当たり判定の広さ（m）")]
+    public float explosionRadius = 4.0f;
+
+    [Tooltip("水平方向の吹き飛ばし強さ")]
+    public float knockbackForce = 18f;
+
+    [Tooltip("上方向へ浮かせる強さ")]
+    public float upwardKnockbackForce = 8f;
+
+    [Tooltip("スタン（操作不能）時間（秒）")]
+    public float stunDuration = 2.0f;
 
     [Header("参照アセット")]
     [Tooltip("アセット付属の RocketExplosion プレハブをそのまま入れられます")]
@@ -95,10 +109,10 @@ public class RocketProjectileController : NetworkBehaviour
             return;
 
         // 発射者自身との接触は無視する。
-        PlayerMovement player = hitObject.GetComponentInParent<PlayerMovement>();
-        if (player != null &&
-            player.Object != null &&
-            player.Object.InputAuthority == Object.InputAuthority)
+        PlayerMovement hitPlayer = hitObject.GetComponentInParent<PlayerMovement>();
+        if (hitPlayer != null &&
+            hitPlayer.Object != null &&
+            hitPlayer.Object.InputAuthority == Object.InputAuthority)
         {
             return;
         }
@@ -107,9 +121,55 @@ public class RocketProjectileController : NetworkBehaviour
         targetHit = true;
         despawnTimer = TickTimer.CreateFromSeconds(Runner, ImpactDespawnDelay);
 
+        // 直撃した相手＋爆風範囲内の相手プレイヤーにノックバックとスタンを適用
+        ApplyExplosionKnockback(transform.position, hitPlayer);
+
         // 爆発演出を全クライアントへ通知する。
         // Despawnはここでは行わず、FixedUpdateNetworkで遅延実行する。
         Rpc_PlayImpactEffect(transform.position);
+    }
+
+    private void ApplyExplosionKnockback(Vector3 explosionCenter, PlayerMovement directHitPlayer)
+    {
+        HashSet<PlayerMovement> affectedPlayers = new HashSet<PlayerMovement>();
+
+        // 1. 直接当たったプレイヤーがいれば確実に対象に入れる
+        if (directHitPlayer != null)
+        {
+            affectedPlayers.Add(directHitPlayer);
+        }
+
+        // 2. 爆発範囲内の全コライダーから周囲のプレイヤーも検出する（足元着弾の爆風対応）
+        Collider[] hits = Physics.OverlapSphere(explosionCenter, explosionRadius);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i] == null) continue;
+            PlayerMovement player = hits[i].GetComponentInParent<PlayerMovement>();
+            if (player != null)
+            {
+                affectedPlayers.Add(player);
+            }
+        }
+
+        // 3. 発射者本人を除いた対象プレイヤー全員にノックバック＋スタンを与える
+        foreach (PlayerMovement target in affectedPlayers)
+        {
+            if (target == null || target.Object == null) continue;
+            if (target.Object.InputAuthority == Object.InputAuthority) continue;
+
+            Vector3 dir = target.transform.position - explosionCenter;
+            dir.y = 0f;
+
+            // ほぼ真芯に当たった場合はロケットの進行方向へ吹き飛ばす
+            if (dir.sqrMagnitude < 0.05f)
+            {
+                dir = new Vector3(transform.forward.x, 0f, transform.forward.z);
+            }
+            dir.Normalize();
+
+            Vector3 knockbackVel = (dir * knockbackForce) + (Vector3.up * upwardKnockbackForce);
+            target.ApplyKnockback(knockbackVel, stunDuration);
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
