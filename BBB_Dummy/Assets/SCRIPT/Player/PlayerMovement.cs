@@ -20,6 +20,7 @@ public class PlayerMovement : NetworkBehaviour
     [SerializeField] private int fpsCameraPriority = 20;
     private CinemachineCamera _tpsCamera;
     private CinemachineOrbitalFollow _tpsOrbital;
+    private CinemachineInputAxisController _tpsInputController;
     private CinemachineCamera _fpsCamera;
     private CinemachinePanTilt _fpsPanTilt;
     private bool _isFpsCameraActive;
@@ -173,6 +174,8 @@ public class PlayerMovement : NetworkBehaviour
 
     [Networked]
     public float CurrentCharge { get; set; }
+    [Networked]
+    private TickTimer ThrowBufferTimer { get; set; }
 
     private bool _isSpawned;
     public bool IsPlayerSpawned => _isSpawned;
@@ -445,6 +448,7 @@ public class PlayerMovement : NetworkBehaviour
                 {
                     _tpsCamera = cam;
                     _tpsOrbital = orbital;
+                    _tpsInputController = cam.GetComponent<CinemachineInputAxisController>();
                 }
                 else if (cam.TryGetComponent(out CinemachinePanTilt panTilt))
                 {
@@ -603,30 +607,48 @@ public class PlayerMovement : NetworkBehaviour
             return;
         }
 
-        bool isCountdown = GameManager.Instance != null && GameManager.Instance.CurrentState == GameManager.GameState.Countdown;
+        var gm = GameManager.Instance;
+        bool isTournament = gm != null && gm.Runner != null && gm.Runner.IsRunning && gm.IsTournamentRunning;
+        var currentGameState = isTournament ? gm.CurrentState : GameManager.GameState.Playing;
+
+        bool isIntroWaiting = MapIntroController.IsIntroPlaying
+            || (isTournament && currentGameState == GameManager.GameState.Waiting);
+        bool isResultState = isTournament
+            && (currentGameState == GameManager.GameState.HoleResult || currentGameState == GameManager.GameState.GameResult);
+        bool isCountdown = isTournament && currentGameState == GameManager.GameState.Countdown;
         bool isStunned = !StunTimer.ExpiredOrNotRunning(Runner);
 
-        if (isCountdown || isStunned)
+        if (isIntroWaiting || isResultState || isStunned)
         {
             IsMovingInput = false;
-            if (CurrentCharge > 0) CurrentCharge = 0f;
+            if (CurrentCharge > 0f) CurrentCharge = 0f;
+            ThrowBufferTimer = TickTimer.None;
 
-            if (isStunned)
+            if (_cc != null)
             {
-                var cc = GetComponent<CharacterController>();
-                if (cc != null)
+                if (isStunned)
                 {
-                    if (!cc.isGrounded)
+                    if (!_cc.isGrounded)
                     {
                         SetKnockbackVelocityY(KnockbackVelocity.y + Physics.gravity.y * 2f * Runner.DeltaTime);
                     }
 
-                    cc.Move(KnockbackVelocity * Runner.DeltaTime);
+                    _cc.Move(KnockbackVelocity * Runner.DeltaTime);
 
                     Vector3 horizontalVelocity = new Vector3(KnockbackVelocity.x, 0, KnockbackVelocity.z);
                     horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, Vector3.zero, 15f * Runner.DeltaTime);
-                    
                     SetKnockbackVelocityXZ(horizontalVelocity.x, horizontalVelocity.z);
+                }
+                else
+                {
+                    // イントロ中・リザルト中はその場で接地のみ維持
+                    SetCurrentVelocityXZ(0f, 0f);
+                    if (_cc.isGrounded && CurrentVelocity.y <= 0f)
+                        SetCurrentVelocityY(-2f);
+                    else
+                        SetCurrentVelocityY(Mathf.Max(CurrentVelocity.y + Physics.gravity.y * 2f * Runner.DeltaTime, -30f));
+
+                    _cc.Move(CurrentVelocity * Runner.DeltaTime);
                 }
             }
             return;
@@ -634,7 +656,9 @@ public class PlayerMovement : NetworkBehaviour
 
         if (GetInput(out NetworkInputData data))
         {
-            if (IsAimingRocket && data.selectedSlot != AimingSlotIndex)
+            if (!isCountdown)
+            {
+                if (IsAimingRocket && data.selectedSlot != AimingSlotIndex)
             {
                 IsAimingRocket = false;
                 AimingSlotIndex = -1;
@@ -748,6 +772,7 @@ public class PlayerMovement : NetworkBehaviour
                                 default:
                                     Debug.LogWarning($"未定義のアイテムタイプ: {currentItem}");
                                     break;
+                                }
                             }
                         }
                     }
@@ -756,7 +781,7 @@ public class PlayerMovement : NetworkBehaviour
             PrevUseItem = data.useItem;
             PrevFirePressed = data.isFirePressed;
 
-            if (!IsHoldingBall)
+            if (!IsHoldingBall && !isCountdown)
             {
                 var cc = GetComponent<CharacterController>();
                 Vector3 targetVelocity = Vector3.zero;
@@ -901,6 +926,7 @@ public class PlayerMovement : NetworkBehaviour
                     }
                     else if (data.isCharging)
                     {
+                        ThrowBufferTimer = TickTimer.None;
                         float maxOvercharge = maxThrowForce * 1.15f;
                         CurrentCharge = Mathf.Clamp(
                             CurrentCharge + (chargeRate * Runner.DeltaTime),
@@ -910,55 +936,71 @@ public class PlayerMovement : NetworkBehaviour
                     }
                     else if (!data.isCharging && CurrentCharge > 0)
                     {
-                        IsHoldingBall = false;
-                        if (ballRb != null)
+                        if (isCountdown)
                         {
-                            ballRb.isKinematic = false;
-
-                            Vector3 throwDir = data.aimDirection;
-
-                            if (CurrentCharge > maxThrowForce)
+                            // GO!直前のフライング離しを0.25秒だけ保持し、早すぎる場合はリセット
+                            if (!ThrowBufferTimer.IsRunning)
                             {
-                                float overpowerRatio = (CurrentCharge - maxThrowForce) / (maxThrowForce * 0.15f);
-                                float deviationSign = (Runner.Tick % 2 == 0) ? 1f : -1f;
-                                throwDir += transform.right * (deviationSign * overpowerRatio * 0.5f);
+                                ThrowBufferTimer = TickTimer.CreateFromSeconds(Runner, 0.25f);
+                            }
+                            else if (ThrowBufferTimer.Expired(Runner))
+                            {
+                                CurrentCharge = 0f;
+                                ThrowBufferTimer = TickTimer.None;
+                            }
+                        }
+                        else
+                        {
+                            // Playing状態なら即発射（押しっぱなし→GO!離し、またはバッファ有効中の自動発射）
+                            ThrowBufferTimer = TickTimer.None;
+                            IsHoldingBall = false;
+                            if (ballRb != null)
+                            {
+                                ballRb.isKinematic = false;
+
+                                Vector3 throwDir = data.aimDirection;
+
+                                if (CurrentCharge > maxThrowForce)
+                                {
+                                    float overpowerRatio = (CurrentCharge - maxThrowForce) / (maxThrowForce * 0.15f);
+                                    float deviationSign = (Runner.Tick % 2 == 0) ? 1f : -1f;
+                                    throwDir += transform.right * (deviationSign * overpowerRatio * 0.5f);
+                                }
+
+                                float chargeRatio = Mathf.Clamp(CurrentCharge / maxThrowForce, 0f, 1.15f);
+                                float launchSpeed = Mathf.LerpUnclamped(minThrowSpeed, maxThrowSpeed, chargeRatio);
+                                BowlingBall ballSettings = MyBall.GetComponent<BowlingBall>();
+                                if (ballSettings != null)
+                                {
+                                    if (ballSettings.Type == BallType.Speed) launchSpeed *= 1.08f;
+                                    else if (ballSettings.Type == BallType.Curve) launchSpeed *= 1.02f;
+                                }
+                                ballRb.linearVelocity = Vector3.zero;
+                                ballRb.AddForce(throwDir.normalized * (launchSpeed * ballRb.mass), ForceMode.Impulse);
+
+                                Vector3 spin = transform.right * 15f;
+                                float curveSpin = 30f;
+
+                                if (data.isAPressed) spin += Vector3.up * -curveSpin;
+                                if (data.isDPressed) spin += Vector3.up * curveSpin;
+
+                                ballRb.maxAngularVelocity = 50f;
+                                ballRb.angularVelocity = spin;
                             }
 
-                            // チャージ量を投球速度へ変換する。ボールの質量差に左右されないよう
-                            // 速度×質量をImpulseとして与え、Speed/Power/Curveの重量感は維持する。
-                            float chargeRatio = Mathf.Clamp(CurrentCharge / maxThrowForce, 0f, 1.15f);
-                            float launchSpeed = Mathf.LerpUnclamped(minThrowSpeed, maxThrowSpeed, chargeRatio);
-                            BowlingBall ballSettings = MyBall.GetComponent<BowlingBall>();
-                            if (ballSettings != null)
+                            var impact = MyBall.GetComponent<BowlingBallImpact>();
+                            if (impact != null)
                             {
-                                if (ballSettings.Type == BallType.Speed) launchSpeed *= 1.08f;
-                                else if (ballSettings.Type == BallType.Curve) launchSpeed *= 1.02f;
+                                impact.SetThrowPosition(transform.position);
                             }
-                            ballRb.linearVelocity = Vector3.zero;
-                            ballRb.AddForce(throwDir.normalized * (launchSpeed * ballRb.mass), ForceMode.Impulse);
 
-                            Vector3 spin = transform.right * 15f;
-                            float curveSpin = 30f;
+                            CurrentCharge = 0f;
+                            PickupCooldown = TickTimer.CreateFromSeconds(Runner, 0.5f);
 
-                            if (data.isAPressed) spin += Vector3.up * -curveSpin;
-                            if (data.isDPressed) spin += Vector3.up * curveSpin;
-
-                            ballRb.maxAngularVelocity = 50f;
-                            ballRb.angularVelocity = spin;
-                        }
-
-                        var impact = MyBall.GetComponent<BowlingBallImpact>();
-                        if (impact != null)
-                        {
-                            impact.SetThrowPosition(transform.position);
-                        }
-
-                        CurrentCharge = 0f;
-                        PickupCooldown = TickTimer.CreateFromSeconds(Runner, 0.5f);
-
-                        if (GameManager.Instance != null)
-                        {
-                            GameManager.Instance.RegisterShot(Object.InputAuthority);
+                            if (GameManager.Instance != null)
+                            {
+                                GameManager.Instance.RegisterShot(Object.InputAuthority);
+                            }
                         }
                     }
                 }
@@ -1060,6 +1102,11 @@ public class PlayerMovement : NetworkBehaviour
         if (!HasInputAuthority)
             return;
         
+        if (_tpsInputController != null)
+        {
+            _tpsInputController.enabled = MapGameManager.CanLook;
+        }
+
         UpdateRocketAimCamera();
         // ピン撃破後はローカル入力によるスロット変更・カーソル操作なども受け付けない。
         if (IsPinFinished)
@@ -1304,7 +1351,8 @@ public class PlayerMovement : NetworkBehaviour
     {
         if (_trajectoryLine == null) return;
 
-        if (IsHoldingBall &&
+        if (MapGameManager.CanCharge &&
+            IsHoldingBall &&
             Mouse.current != null &&
             Mouse.current.rightButton.isPressed)
         {

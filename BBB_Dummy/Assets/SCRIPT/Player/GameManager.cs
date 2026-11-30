@@ -22,7 +22,7 @@ public class GameManager : NetworkBehaviour
     [SerializeField] private int defaultMaxHoles = 3;
 
     // UIアニメーションの「3, 2, 1, GO! (消滅)」の全演出時間(4.2秒)に合わせて設定
-    [SerializeField] private float countdownTime = 4.5f;
+    [SerializeField] private float countdownTime = 3.0f;
     [SerializeField] private float holeTimeLimit = 120f; // 1ホールの制限時間
     [SerializeField] private float resultTime = 10f; // リザルト画面の表示時間
 
@@ -46,7 +46,7 @@ public class GameManager : NetworkBehaviour
 
     private float holeStartTime;
     private readonly List<string> tournamentCourseQueue = new();
-    private bool isTournamentRunning;
+    [Networked] public NetworkBool IsTournamentRunning { get; set; }
 
     public int CurrentHoleNumber => CurrentHole;
     public int TotalHoles => MaxHoles;
@@ -120,7 +120,7 @@ public class GameManager : NetworkBehaviour
             return false;
         }
 
-        if (isTournamentRunning)
+        if (IsTournamentRunning)
         {
             Debug.LogWarning("[GameManager] すでにトーナメントが進行中です。");
             return false;
@@ -161,7 +161,7 @@ public class GameManager : NetworkBehaviour
 
         CurrentHole = 1;
         MaxHoles = tournamentCourseQueue.Count;
-        isTournamentRunning = true;
+        IsTournamentRunning = true;
 
         // ロビーにいる全員をデータに登録
         foreach (var player in Runner.ActivePlayers)
@@ -461,7 +461,7 @@ public class GameManager : NetworkBehaviour
 
     private void ReturnToLobby()
     {
-        isTournamentRunning = false;
+        IsTournamentRunning = false;
         CurrentState = GameState.Waiting;
 
         if (HasStateAuthority)

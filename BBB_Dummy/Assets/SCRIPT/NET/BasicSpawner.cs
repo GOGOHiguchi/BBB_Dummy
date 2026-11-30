@@ -332,7 +332,7 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
         var data = new NetworkInputData();
         Vector2 moveInput = Vector2.zero;
         // キャラクター選択中はゲーム操作をネットワーク入力へ送らない。
-        bool blockGameplayInput = CharacterSelectUI.IsAnyOpen;
+        bool blockGameplayInput = CharacterSelectUI.IsAnyOpen || MapIntroController.IsIntroPlaying;
 
         if (!blockGameplayInput && Keyboard.current != null)
         {

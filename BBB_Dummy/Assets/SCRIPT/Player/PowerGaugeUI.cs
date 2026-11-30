@@ -42,9 +42,11 @@ public class PowerGaugeUI : MonoBehaviour
     {
         PlayerMovement player = PlayerMovement.Local;
         if (player == null || powerSlider == null) return;
-
-        // Local参照が取得できても、FusionのSpawned()完了前はNetworked値を読まない。
-        if (!player.IsPlayerSpawned)
+        
+        if (!player.IsPlayerSpawned ||
+            !MapGameManager.CanCharge ||
+            CharacterSelectUI.IsAnyOpen ||
+            player.IsPinFinished)
         {
             ResetGaugeUI();
             return;

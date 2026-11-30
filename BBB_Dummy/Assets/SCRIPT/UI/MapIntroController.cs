@@ -63,9 +63,11 @@ public class MapIntroController : MonoBehaviour
     private bool finished;
     private bool infoShown;
     private int currentHoleNumber;
+    public static bool IsIntroPlaying { get; private set; }
 
     private void Awake()
     {
+        IsIntroPlaying = playOnStart;
         if (introCamera != null) introCamera.enabled = false;
 
         // シーン内の MapCourseInfo があれば正式マップ名を優先使用
@@ -87,6 +89,7 @@ public class MapIntroController : MonoBehaviour
 
     public void PlayIntro()
     {
+        IsIntroPlaying = true;
         if (playback != null) StopCoroutine(playback);
         finished = false;
         infoShown = false;
@@ -382,6 +385,7 @@ public class MapIntroController : MonoBehaviour
     {
         if (finished) return;
         finished = true;
+        IsIntroPlaying = false;
         StopIntroInfoPlayback();
         if (introCamera != null) introCamera.enabled = false;
         if (returnToGameplayCameraOnFinish && gameplayCamera != null) gameplayCamera.enabled = true;
@@ -389,5 +393,10 @@ public class MapIntroController : MonoBehaviour
         playback = null;
         if (GameManager.Instance != null) GameManager.Instance.ReportIntroFinished();
         Debug.Log("[MapIntroController] Intro camera sequence finished.");
+    }
+
+    private void OnDestroy()
+    {
+        IsIntroPlaying = false;
     }
 }
