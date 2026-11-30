@@ -85,6 +85,8 @@ GameObject:
   - component: {fileID: 8534347393795758242}
   - component: {fileID: 5492635999955099451}
   - component: {fileID: 5875504371944771069}
+  - component: {fileID: -5397002554540778334}
+  - component: {fileID: 2768629504415832950}
   m_Layer: 3
   m_Name: player_characterRoot
   m_TagString: Player
@@ -110,6 +112,7 @@ Transform:
   - {fileID: 1261847069250384072}
   - {fileID: 5733645848701434242}
   - {fileID: 3298607868465811378}
+  - {fileID: 4732644825242017817}
   - {fileID: 7301101349071024377}
   - {fileID: 1124980616883435515}
   m_Father: {fileID: 0}
@@ -270,6 +273,7 @@ MonoBehaviour:
   cameraTarget: {fileID: 3298607868465811378}
   aimingCameraOffset: {x: 4, y: 3.5, z: 0}
   cameraTransitionSpeed: 10
+  opponentMiniMapIcon: {fileID: 4795186505208546107}
   animator: {fileID: 4450792234332124196}
   speed: 10
   acceleration: 50
@@ -513,6 +517,53 @@ MonoBehaviour:
   femaleModelPrefab: {fileID: 6252356961377389083, guid: 2db03e7c8a8135146b280e5da7e0289c, type: 3}
   characterVisualRoot: {fileID: 1124980616883435515}
   _CharacterModelId: 0
+--- !u!114 &-5397002554540778334
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1179855995982138228}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f131dd35d296fca4e90efc4ed717e48b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::bl_MiniMapEntity
+  Target: {fileID: 4732644825242017817}
+  OffSet: {x: 0, y: 0, z: 0}
+  iconData: {fileID: 11400000, guid: 910410fa30cb15c44acfd9d9054ece34, type: 2}
+  ShowCircleArea: 0
+  CircleAreaRadius: 10
+  CircleAreaColor: {r: 1, g: 1, b: 1, a: 0.9}
+  isInteractable: 0
+  interacableAction: 0
+  InfoItem: Info Icon here
+  keepTextAlwaysFacingUp: 0
+  onClick:
+    m_PersistentCalls:
+      m_Calls: []
+  OffScreen: 1
+  opacityBasedDistance: 0
+  maxDistance: 250
+  iconFaceDirection: 0
+  enableDisableWithTarget: 1
+  DestroyWithObject: 1
+  BorderOffScreen: 0.01
+  RenderDelay: 0.3
+  m_Effect: 2
+  CustomIconPrefab: {fileID: 0}
+--- !u!114 &2768629504415832950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1179855995982138228}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43040c0864363384585b24bf90454a4d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Lovatto.MiniMap.bl_MiniMapPlayer
 --- !u!1 &1877205548887381854
 GameObject:
   m_ObjectHideFlags: 0
@@ -769,6 +820,37 @@ Transform:
   - {fileID: 2068758250487827101}
   - {fileID: 1134267649073412805}
   m_Father: {fileID: 961471981881806076}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &4795186505208546107
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4732644825242017817}
+  m_Layer: 0
+  m_Name: MinimapTarget
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4732644825242017817
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4795186505208546107}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0.9, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 1
+  m_Children: []
+  m_Father: {fileID: 7184988163229157313}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4933972543152340042
 GameObject:

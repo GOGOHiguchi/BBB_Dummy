@@ -13,12 +13,13 @@ public class PlayerMovement : NetworkBehaviour
     [Header("カメラターゲット")]
     [SerializeField]
     private Transform cameraTarget;
-
     [Header("カメラエイムオフセット設定")]
     [SerializeField] private Vector3 aimingCameraOffset = new Vector3(1.0f, 1.5f, 0f); // ロケラン構え時のローカル座標
     [SerializeField] private float cameraTransitionSpeed = 10f; // カメラ移動の滑らかさ
     private Vector3 _cameraTargetBaseLocalPosition;
     private bool _cameraTargetBasePositionCached;
+    [Header("ミニマップ設定")]
+    [SerializeField] private GameObject opponentMiniMapIcon;
 
     [Header("アニメーション設定")]
     [SerializeField] private Animator animator;
@@ -416,7 +417,10 @@ public class PlayerMovement : NetworkBehaviour
         if (HasInputAuthority)
         {
             Local = this;
-
+            if (opponentMiniMapIcon != null)
+            {
+                opponentMiniMapIcon.SetActive(false);
+            }
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
 
@@ -484,6 +488,14 @@ public class PlayerMovement : NetworkBehaviour
             data.PlayerRef = Object.InputAuthority;
             data.PlayerName = PlayerNameData.CurrentName;
             PlayerData = data; 
+        }
+        else
+        {
+            // 相手プレイヤーのときだけマップアイコンを有効化する
+            if (opponentMiniMapIcon != null)
+            {
+                opponentMiniMapIcon.SetActive(true);
+            }
         }
     }
 
