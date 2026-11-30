@@ -4,20 +4,26 @@ using Unity.Cinemachine;
 using UnityEngine.InputSystem;
 using UnityEngine.EventSystems;
 using Lovatto.MiniMap;
+using System.Collections.Generic;
+using UnityEngine.Rendering;
 
 public class PlayerMovement : NetworkBehaviour
 {
     public static PlayerMovement Local { get; private set; }
     private NetworkCharacterController _ncc;
-
+    private CharacterController _cc;
+    
     [Header("カメラターゲット")]
-    [SerializeField]
-    private Transform cameraTarget;
-    [Header("カメラエイムオフセット設定")]
-    [SerializeField] private Vector3 aimingCameraOffset = new Vector3(1.0f, 1.5f, 0f); // ロケラン構え時のローカル座標
-    [SerializeField] private float cameraTransitionSpeed = 10f; // カメラ移動の滑らかさ
-    private Vector3 _cameraTargetBaseLocalPosition;
-    private bool _cameraTargetBasePositionCached;
+    [SerializeField] private Transform cameraTarget;
+    [SerializeField] private Transform fpsCameraTarget; // 目の高さに置いた空オブジェクト
+    [SerializeField] private int tpsCameraPriority = 10;
+    [SerializeField] private int fpsCameraPriority = 20;
+    private CinemachineCamera _tpsCamera;
+    private CinemachineOrbitalFollow _tpsOrbital;
+    private CinemachineCamera _fpsCamera;
+    private CinemachinePanTilt _fpsPanTilt;
+    private bool _isFpsCameraActive;
+    private readonly Dictionary<Renderer, ShadowCastingMode> _cachedShadowModes = new();
     [Header("ミニマップ設定")]
     [SerializeField] private GameObject opponentMiniMapIcon;
 
@@ -217,13 +223,7 @@ public class PlayerMovement : NetworkBehaviour
 
     private void Awake()
     {
-        // Prefabで設定したCameraTargetの位置を基準位置として保存する。
-        // 通常時にスクリプトがPivot基準の固定座標へ戻してしまうことを防ぐ。
-        if (cameraTarget != null)
-        {
-            _cameraTargetBaseLocalPosition = cameraTarget.localPosition;
-            _cameraTargetBasePositionCached = true;
-        }
+        _cc = GetComponent<CharacterController>();
 
         if (animator == null) animator = GetComponentInChildren<Animator>();
         if (itemAudioSource == null) itemAudioSource = GetComponent<AudioSource>();
@@ -269,7 +269,8 @@ public class PlayerMovement : NetworkBehaviour
         KnockbackVelocity = forceDirection;
         CurrentVelocity = Vector3.zero;
         IsMovingInput = false;
-
+        IsAimingRocket = false;
+        AimingSlotIndex = -1;
         // 吹き飛ばされた時にボールを持っていたら落としてボールも飛ばす
         if (IsHoldingBall && MyBall != null)
         {
@@ -437,11 +438,37 @@ public class PlayerMovement : NetworkBehaviour
                 Debug.LogWarning($"ミニマップ設定失敗 Map={map != null}, Target={miniMapTarget != null}");
             }
 
-            var cinemachineCam = FindAnyObjectByType<CinemachineCamera>();
-            if (cinemachineCam != null && cameraTarget != null)
+            var cameras = FindObjectsByType<CinemachineCamera>(FindObjectsSortMode.None);
+            foreach (var cam in cameras)
             {
-                cinemachineCam.Target.TrackingTarget = cameraTarget;
-                cinemachineCam.Target.LookAtTarget = cameraTarget;
+                if (cam.TryGetComponent(out CinemachineOrbitalFollow orbital))
+                {
+                    _tpsCamera = cam;
+                    _tpsOrbital = orbital;
+                }
+                else if (cam.TryGetComponent(out CinemachinePanTilt panTilt))
+                {
+                    _fpsCamera = cam;
+                    _fpsPanTilt = panTilt;
+                }
+            }
+
+            if (_tpsCamera != null && cameraTarget != null)
+            {
+                _tpsCamera.Target.TrackingTarget = cameraTarget;
+                _tpsCamera.Target.LookAtTarget = cameraTarget;
+                _tpsCamera.Priority = tpsCameraPriority;
+            }
+
+            if (_fpsCamera != null && fpsCameraTarget != null)
+            {
+                _fpsCamera.Target.TrackingTarget = fpsCameraTarget;
+                _fpsCamera.Target.LookAtTarget = null;
+                _fpsCamera.Priority = 0;
+            }
+            else
+            {
+                Debug.LogWarning($"[PlayerMovement] FPSカメラ設定不足: Camera={_fpsCamera != null}, Target={fpsCameraTarget != null}", this);
             }
 
             _trajectoryLine = gameObject.AddComponent<LineRenderer>();
@@ -632,6 +659,7 @@ public class PlayerMovement : NetworkBehaviour
                     IsAimingRocket = false;
                     AimingSlotIndex = -1;
                     PrevUseItem = data.useItem;
+                    PrevFirePressed = data.isFirePressed;
                     return;
                 }
 
@@ -1031,11 +1059,11 @@ public class PlayerMovement : NetworkBehaviour
     {
         if (!HasInputAuthority)
             return;
-
+        
+        UpdateRocketAimCamera();
         // ピン撃破後はローカル入力によるスロット変更・カーソル操作なども受け付けない。
         if (IsPinFinished)
         {
-            UpdateInteractVisuals();
             UpdateTrajectory();
             return;
         }
@@ -1045,7 +1073,6 @@ public class PlayerMovement : NetworkBehaviour
         // キャラクター選択UI操作中は、ゲーム側のスロット・カーソル操作を止める。
         if (CharacterSelectUI.IsAnyOpen)
         {
-            UpdateInteractVisuals();
             return;
         }
 
@@ -1104,10 +1131,7 @@ public class PlayerMovement : NetworkBehaviour
                 LockCursor();
             }
         }
-
-        UpdateInteractVisuals();
         UpdateTrajectory();
-        UpdateCameraTargetOffset();
     }
 
     /// <summary>
@@ -1324,28 +1348,85 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
-    private void UpdateCameraTargetOffset()
+    private void UpdateRocketAimCamera()
     {
-        if (cameraTarget == null)
+        if (_tpsCamera == null || _fpsCamera == null || fpsCameraTarget == null)
             return;
 
-        // 通常時はPrefabで設定した位置をそのまま使用する。
-        // ロケラン構え中のみ、従来の照準用ローカル座標へ滑らかに移動する。
-        if (!_cameraTargetBasePositionCached)
+        bool isStunned = !StunTimer.ExpiredOrNotRunning(Runner);
+        bool shouldUseFps = IsAimingRocket && !IsPinFinished && !isStunned && !CharacterSelectUI.IsAnyOpen;
+        if (shouldUseFps == _isFpsCameraActive)
+            return;
+
+        _isFpsCameraActive = shouldUseFps;
+
+        if (shouldUseFps)
         {
-            _cameraTargetBaseLocalPosition = cameraTarget.localPosition;
-            _cameraTargetBasePositionCached = true;
+            if (_fpsPanTilt != null && Camera.main != null)
+            {
+                Vector3 euler = Camera.main.transform.eulerAngles;
+                float yaw = euler.y > 180f ? euler.y - 360f : euler.y;
+                float pitch = euler.x > 180f ? euler.x - 360f : euler.x;
+                _fpsPanTilt.PanAxis.Value = yaw;
+                _fpsPanTilt.TiltAxis.Value = Mathf.Clamp(
+                    pitch,
+                    _fpsPanTilt.TiltAxis.Range.x,
+                    _fpsPanTilt.TiltAxis.Range.y
+                );
+            }
+
+            _fpsCamera.Priority = fpsCameraPriority;
+            SetLocalBodyVisible(false);
         }
+        else
+        {
+            if (_tpsOrbital != null && _fpsPanTilt != null)
+            {
+                _tpsOrbital.HorizontalAxis.Value = _fpsPanTilt.PanAxis.Value;
+                _tpsOrbital.VerticalAxis.Value = Mathf.Clamp(
+                    _fpsPanTilt.TiltAxis.Value,
+                    _tpsOrbital.VerticalAxis.Range.x,
+                    _tpsOrbital.VerticalAxis.Range.y
+                );
+            }
 
-        Vector3 targetPosition = IsAimingRocket
-            ? aimingCameraOffset
-            : _cameraTargetBaseLocalPosition;
+            _fpsCamera.Priority = 0;
+            SetLocalBodyVisible(true);
+        }
+    }
 
-        cameraTarget.localPosition = Vector3.Lerp(
-            cameraTarget.localPosition,
-            targetPosition,
-            Time.deltaTime * cameraTransitionSpeed
-        );
+    private void SetLocalBodyVisible(bool visible)
+    {
+        if (!visible)
+        {
+            _cachedShadowModes.Clear();
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            foreach (var r in renderers)
+            {
+                if (r is not MeshRenderer && r is not SkinnedMeshRenderer)
+                    continue;
+                if (rocketLauncherObject != null && r.transform.IsChildOf(rocketLauncherObject.transform))
+                    continue;
+                if (shieldVisual != null && r.transform.IsChildOf(shieldVisual.transform))
+                    continue;
+                if (speedBoostVisual != null && r.transform.IsChildOf(speedBoostVisual.transform))
+                    continue;
+
+                _cachedShadowModes[r] = r.shadowCastingMode;
+                r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+        else
+        {
+            foreach (var kvp in _cachedShadowModes)
+            {
+                if (kvp.Key != null)
+                {
+                    kvp.Key.shadowCastingMode = kvp.Value;
+                }
+            }
+            _cachedShadowModes.Clear();
+        }
     }
 
     private void UpdateInteractVisuals()
@@ -1571,6 +1652,16 @@ public class PlayerMovement : NetworkBehaviour
         if (_shieldLoopAudioSource != null && _shieldLoopAudioSource.isPlaying)
         {
             _shieldLoopAudioSource.Stop();
+        }
+
+        if (HasInputAuthority && _isFpsCameraActive)
+        {
+            if (_fpsCamera != null)
+            {
+                _fpsCamera.Priority = 0;
+            }
+            SetLocalBodyVisible(true);
+            _isFpsCameraActive = false;
         }
 
         base.Despawned(runner, hasState);

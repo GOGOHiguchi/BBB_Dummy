@@ -289,7 +289,7 @@ MonoBehaviour:
   ShowCircleArea: 0
   CircleAreaRadius: 10
   CircleAreaColor: {r: 1, g: 1, b: 1, a: 0.9}
-  isInteractable: 1
+  isInteractable: 0
   interacableAction: 0
   InfoItem: Info Icon here
   keepTextAlwaysFacingUp: 0
