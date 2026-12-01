@@ -103,6 +103,7 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
 
     public void OnSceneLoadDone(NetworkRunner runner)
     {
+        LoadingUI.Instance?.NotifyFusionSceneLoadDone();
         Debug.Log($"BasicSpawner: OnSceneLoadDone IsRunning={runner.IsRunning}, IsServer={runner.IsServer}");
 
         if (runner.IsServer)
@@ -423,6 +424,9 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
         Debug.Log("BasicSpawner: サーバーとの接続終了を検知。タイトルへ戻ります。");
 
         Destroy(runner.gameObject);
+        if (LoadingUI.Instance != null)
+            LoadingUI.Instance.LoadSceneWithTransition("1_Title", "タイトルへ戻っています...");
+        else
         SceneManager.LoadScene("1_Title");
     }
     public void OnConnectedToServer(NetworkRunner runner) { }
@@ -463,6 +467,9 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
         }
 
         Debug.Log("BasicSpawner: タイトル画面へ戻ります。");
+        if (LoadingUI.Instance != null)
+            LoadingUI.Instance.LoadSceneWithTransition("1_Title", "タイトルへ戻っています...");
+        else
         SceneManager.LoadScene("1_Title");
     }
 
@@ -473,7 +480,10 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
     public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
-    public void OnSceneLoadStart(NetworkRunner runner) { }
+    public void OnSceneLoadStart(NetworkRunner runner)
+    {
+        LoadingUI.Instance?.NotifyFusionSceneLoadStart();
+    }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
 }

@@ -1,134 +1,245 @@
+using System;
 using System.Collections;
-using UnityEngine;
-using UnityEngine.UI;
+using BBB.UI;
 using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class LoadingUI : MonoBehaviour
 {
     public static LoadingUI Instance { get; private set; }
 
-    [Header("パネル・テキスト・バー参照")]
+    [Header("UI参照")]
     [SerializeField] private GameObject loadingPanel;
-    [SerializeField] private Image bgImage;           // ★ 背景のImageコンポーネント
-    [SerializeField] private TMP_Text loadingText;
-    [SerializeField] private TMP_Text progressText;
-    [SerializeField] private Slider progressBar;
+    [SerializeField] private BowlingScreenTransition screenTransition;
+    [SerializeField] private Slider progressSlider;
+    [SerializeField] private TMP_Text percentageText;
+    [SerializeField] private TMP_Text messageText;
 
-    [Header("ランダム背景画像リスト")]
-    [SerializeField] private Sprite[] loadingSprites; // ★ 切り替えたい画像（Sprite）を割り当てる
+    [Header("ランダム背景設定（任意）")]
+    [SerializeField] private Image randomBgImage;
+    [SerializeField] private Sprite[] loadingSprites;
 
-    [Header("アニメーション設定")]
+    [Header("アニメーション・進捗設定")]
+    [SerializeField] private string defaultMessage = "Now Loading";
     [Tooltip("ドットが切り替わる間隔（秒）")]
     [SerializeField] private float dotInterval = 0.4f;
+    [Tooltip("0%〜95%までの目安時間（秒）。Fusion遷移なら3〜5秒が自然です")]
+    [SerializeField] private float estimatedLoadDuration = 3.5f;
+    [SerializeField] private float completeHoldDuration = 0.2f;
 
-    private Coroutine loadingAnimationCoroutine;
-    private Coroutine progressCoroutine;
-    private string baseText = "Now Loading";
+    public static bool IsLoadingOrTransitioning =>
+        Instance != null && (Instance._isShowing || Instance._isTransitioning);
+
+    private bool _isShowing;
+    private bool _isTransitioning;
+    private bool _isFusionSceneLoading;
+    private float _currentProgress; // 0〜100 で管理
+    private string _baseMessage;
+    private string _nextSceneMessage;
+
+    private Coroutine _dotCoroutine;
+    private Coroutine _progressCoroutine;
+    private Coroutine _completeCoroutine;
 
     private void Awake()
     {
-        if (Instance == null)
-        {
-            Instance = this;
-        }
-        else
+        if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
+            return;
+        }
+
+        Instance = this;
+        DontDestroyOnLoad(gameObject);
+
+        if (loadingPanel != null)
+            loadingPanel.SetActive(false);
+
+        if (screenTransition != null && screenTransition.TryGetComponent<CanvasGroup>(out var cg))
+        {
+            cg.alpha = 0f;
+            cg.blocksRaycasts = false;
         }
     }
 
-    public void Show(string message = "Now Loading")
+    public void SetNextMessage(string message)
     {
-        baseText = message;
+        _nextSceneMessage = message;
+    }
 
-        // ★ 表示されるたびに背景画像をランダム選定
+    public void Show(string message = null)
+    {
+        if (_completeCoroutine != null)
+        {
+            StopCoroutine(_completeCoroutine);
+            _completeCoroutine = null;
+        }
+
+        _isTransitioning = false;
+
+        string rawMsg = !string.IsNullOrWhiteSpace(message)
+            ? message
+            : (!string.IsNullOrWhiteSpace(_nextSceneMessage) ? _nextSceneMessage : defaultMessage);
+        _nextSceneMessage = null;
+
+        // 末尾の「.」を取り除いてドットアニメーション用のベース文字列にする
+        _baseMessage = rawMsg.TrimEnd('.', '…');
+
         SetRandomBackground();
 
-        if (loadingPanel != null)
+        if (!_isShowing)
         {
-            loadingPanel.SetActive(true);
+            _isShowing = true;
+            _currentProgress = 0f;
+            UpdateProgressUI(0f);
 
-            if (loadingAnimationCoroutine != null) StopCoroutine(loadingAnimationCoroutine);
-            if (progressCoroutine != null) StopCoroutine(progressCoroutine);
+            if (loadingPanel != null)
+                loadingPanel.SetActive(true);
 
-            loadingAnimationCoroutine = StartCoroutine(AnimateTextRoutine());
-            progressCoroutine = StartCoroutine(AnimateProgressRoutine());
+            StartLoadingAnimations();
+        }
+        else if (messageText != null)
+        {
+            messageText.text = $"{_baseMessage}.";
         }
     }
 
     private void SetRandomBackground()
     {
-        if (bgImage != null && loadingSprites != null && loadingSprites.Length > 0)
+        if (randomBgImage != null && loadingSprites != null && loadingSprites.Length > 0)
         {
-            int randomIndex = Random.Range(0, loadingSprites.Length);
-            bgImage.sprite = loadingSprites[randomIndex];
+            randomBgImage.sprite = loadingSprites[UnityEngine.Random.Range(0, loadingSprites.Length)];
         }
     }
 
-    public void Hide()
+    private void StartLoadingAnimations()
     {
-        if (loadingAnimationCoroutine != null)
+        StopLoadingAnimations();
+        _dotCoroutine = StartCoroutine(AnimateTextRoutine());
+        _progressCoroutine = StartCoroutine(AnimateProgressRoutine());
+    }
+
+    private void StopLoadingAnimations()
+    {
+        if (_dotCoroutine != null)
         {
-            StopCoroutine(loadingAnimationCoroutine);
-            loadingAnimationCoroutine = null;
+            StopCoroutine(_dotCoroutine);
+            _dotCoroutine = null;
+        }
+        if (_progressCoroutine != null)
+        {
+            StopCoroutine(_progressCoroutine);
+            _progressCoroutine = null;
+        }
+    }
+
+    public void CompleteAndHide(Action onComplete = null)
+    {
+        if (_isFusionSceneLoading)
+            return;
+
+        if (!_isShowing && !_isTransitioning)
+        {
+            onComplete?.Invoke();
+            return;
         }
 
-        if (progressCoroutine != null)
+        if (_completeCoroutine != null)
+            StopCoroutine(_completeCoroutine);
+
+        _completeCoroutine = StartCoroutine(CompleteRoutine(onComplete));
+    }
+
+    public void HideImmediate()
+    {
+        StopLoadingAnimations();
+
+        if (_completeCoroutine != null)
         {
-            StopCoroutine(progressCoroutine);
-            progressCoroutine = null;
+            StopCoroutine(_completeCoroutine);
+            _completeCoroutine = null;
         }
+
+        _isShowing = false;
+        _isTransitioning = false;
+        _isFusionSceneLoading = false;
+        _currentProgress = 0f;
 
         if (loadingPanel != null)
-        {
             loadingPanel.SetActive(false);
-        }
     }
 
-    // ドット「.」→「..」→「...」のアニメーション
+    // --- Photon Fusion シーンロード連携用 ---
+
+    public void NotifyFusionSceneLoadStart()
+    {
+        _isFusionSceneLoading = true;
+        Show(_nextSceneMessage);
+    }
+
+    public void NotifyFusionSceneLoadDone()
+    {
+        _isFusionSceneLoading = false;
+        CompleteAndHide();
+    }
+
+    // --- 通常の Unity SceneManager 遷移用 ---
+
+    public void LoadSceneWithTransition(string sceneName, string message = "タイトルへ戻っています")
+    {
+        Show(message);
+        StartCoroutine(LoadLocalSceneRoutine(sceneName));
+    }
+
+    private IEnumerator LoadLocalSceneRoutine(string sceneName)
+    {
+        yield return null;
+        AsyncOperation op = SceneManager.LoadSceneAsync(sceneName);
+        if (op != null)
+        {
+            while (!op.isDone)
+                yield return null;
+        }
+        yield return null;
+        CompleteAndHide();
+    }
+
+    // ドット「.」→「..」→「...」のアニメーション（unscaled時間対応）
     private IEnumerator AnimateTextRoutine()
     {
         int dotCount = 1;
-
         while (true)
         {
-            if (loadingText != null)
+            if (messageText != null)
             {
-                string dots = new string('.', dotCount);
-                loadingText.text = $"{baseText}{dots}";
+                messageText.text = $"{_baseMessage}{new string('.', dotCount)}";
             }
-
-            yield return new WaitForSeconds(dotInterval);
+            yield return new WaitForSecondsRealtime(dotInterval);
             dotCount = (dotCount % 3) + 1;
         }
     }
 
-    // 緩急をつけて上がり、95%からは超低速で99%を目指す処理
+    // 緩急をつけて上がり、95%からは超低速で99%を目指す処理（前のloading.csの良い点を移植）
     private IEnumerator AnimateProgressRoutine()
     {
-        float currentProgress = 0f;
+        float totalTime = Mathf.Max(0.5f, estimatedLoadDuration);
 
-        // ★ 0% ～ 95% までの合計時間を 17.5 秒に固定
-        float totalTime = 17.5f;
-
-        // 1. 途中の目標 % をランダムに決定
-        float p1 = Random.Range(20f, 35f);
-        float p2 = Random.Range(40f, 58f);
-        float p3 = Random.Range(65f, 78f);
-        float p4 = Random.Range(82f, 88f);
+        float p1 = UnityEngine.Random.Range(20f, 35f);
+        float p2 = UnityEngine.Random.Range(40f, 58f);
+        float p3 = UnityEngine.Random.Range(65f, 78f);
+        float p4 = UnityEngine.Random.Range(82f, 88f);
         float p5 = 95f;
 
-        // 2. 各区間にかける「時間の重み（ランダム）」を設定
-        float w1 = Random.Range(0.5f, 1.5f);
-        float w2 = Random.Range(1.0f, 3.0f);
-        float w3 = Random.Range(0.8f, 2.0f);
-        float w4 = Random.Range(1.5f, 3.5f);
-        float w5 = Random.Range(4.0f, 8.0f);
-
+        float w1 = UnityEngine.Random.Range(0.5f, 1.5f);
+        float w2 = UnityEngine.Random.Range(1.0f, 3.0f);
+        float w3 = UnityEngine.Random.Range(0.8f, 2.0f);
+        float w4 = UnityEngine.Random.Range(1.5f, 3.5f);
+        float w5 = UnityEngine.Random.Range(4.0f, 8.0f);
         float sumWeight = w1 + w2 + w3 + w4 + w5;
 
-        // 3. 合計時間が『ぴったり 17.5秒』になるよう分配
-        (float target, float duration)[] steps = new (float, float)[]
+        (float target, float duration)[] steps =
         {
             (p1, totalTime * (w1 / sumWeight)),
             (p2, totalTime * (w2 / sumWeight)),
@@ -139,95 +250,97 @@ public class LoadingUI : MonoBehaviour
 
         UpdateProgressUI(0f);
 
-        // 95% までの通常カウントアップ
         foreach (var step in steps)
         {
-            float startProgress = currentProgress;
+            float startProgress = _currentProgress;
             float elapsedTime = 0f;
 
             while (elapsedTime < step.duration)
             {
-                elapsedTime += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsedTime / step.duration);
-                t = Mathf.SmoothStep(0f, 1f, t);
-
-                currentProgress = Mathf.Lerp(startProgress, step.target, t);
-                UpdateProgressUI(currentProgress);
-
+                elapsedTime += Time.unscaledDeltaTime;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsedTime / step.duration));
+                _currentProgress = Mathf.Lerp(startProgress, step.target, t);
+                UpdateProgressUI(_currentProgress);
                 yield return null;
             }
         }
 
-        // ★ 95% 到達後：1.5〜2.5秒ごとに1%ずつ進む
-        while (currentProgress < 99f)
+        // 95%到達後は1.5〜2.5秒ごとに1%ずつ99%まで粘る
+        while (_currentProgress < 99f)
         {
-            yield return new WaitForSeconds(Random.Range(1.5f, 2.5f));
+            yield return new WaitForSecondsRealtime(UnityEngine.Random.Range(1.5f, 2.5f));
+            _currentProgress = Mathf.Min(99f, _currentProgress + 1f);
+            UpdateProgressUI(_currentProgress);
+        }
+    }
 
-            currentProgress += 1f;
-            if (currentProgress > 99f) currentProgress = 99f;
+    private IEnumerator CompleteRoutine(Action onComplete)
+    {
+        _isTransitioning = true;
 
-            UpdateProgressUI(currentProgress);
+        // 進捗コルーチンだけ止め、ドットアニメーションは演出が閉じるまで継続
+        if (_progressCoroutine != null)
+        {
+            StopCoroutine(_progressCoroutine);
+            _progressCoroutine = null;
         }
 
-        UpdateProgressUI(99f);
+        float start = _currentProgress;
+        float elapsed = 0f;
+        const float finishDuration = 0.25f;
+
+        while (elapsed < finishDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / finishDuration);
+            _currentProgress = Mathf.Lerp(start, 100f, t);
+            UpdateProgressUI(_currentProgress);
+            yield return null;
+        }
+        UpdateProgressUI(100f);
+
+        if (completeHoldDuration > 0f)
+            yield return new WaitForSecondsRealtime(completeHoldDuration);
+
+        if (screenTransition != null)
+        {
+            bool finished = false;
+            screenTransition.PlayTransition(
+                onMidpointSwitch: () =>
+                {
+                    StopLoadingAnimations();
+                    if (loadingPanel != null)
+                        loadingPanel.SetActive(false);
+                    _isShowing = false;
+                },
+                onComplete: () =>
+                {
+                    finished = true;
+                }
+            );
+
+            while (!finished)
+                yield return null;
+        }
+        else
+        {
+            StopLoadingAnimations();
+            if (loadingPanel != null)
+                loadingPanel.SetActive(false);
+            _isShowing = false;
+        }
+
+        _isTransitioning = false;
+        _completeCoroutine = null;
+        onComplete?.Invoke();
     }
 
     private void UpdateProgressUI(float progress)
     {
-        if (progressText != null)
-        {
-            progressText.text = $"{Mathf.FloorToInt(progress)}%";
-        }
+        if (percentageText != null)
+            percentageText.text = $"{Mathf.FloorToInt(progress)}%";
 
-        if (progressBar != null)
-        {
-            progressBar.value = (progressBar.maxValue == 1f) ? progress / 100f : progress;
-        }
-    }
-
-    // 処理完了時に100%まで進めてから閉じる
-    public void CompleteAndHide()
-    {
-        if (loadingAnimationCoroutine != null)
-        {
-            StopCoroutine(loadingAnimationCoroutine);
-            loadingAnimationCoroutine = null;
-        }
-
-        if (progressCoroutine != null)
-        {
-            StopCoroutine(progressCoroutine);
-            progressCoroutine = null;
-        }
-
-        StartCoroutine(CompleteProgressRoutine());
-    }
-
-    private IEnumerator CompleteProgressRoutine()
-    {
-        float start = progressBar != null
-            ? (progressBar.maxValue == 1f ? progressBar.value * 100f : progressBar.value)
-            : 99f;
-
-        float elapsed = 0f;
-        float duration = 0.3f;
-
-        while (elapsed < duration)
-        {
-            elapsed += Time.deltaTime;
-
-            float t = Mathf.Clamp01(elapsed / duration);
-            float progress = Mathf.Lerp(start, 100f, t);
-
-            UpdateProgressUI(progress);
-
-            yield return null;
-        }
-
-        UpdateProgressUI(100f);
-
-        yield return new WaitForSeconds(0.2f);
-
-        Hide();
+        if (progressSlider != null)
+            progressSlider.value = (progressSlider.maxValue == 1f) ? progress / 100f : progress;
     }
 }

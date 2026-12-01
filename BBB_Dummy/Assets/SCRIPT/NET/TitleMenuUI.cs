@@ -512,7 +512,7 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
 
             if (!startResult.Ok)
             {
-                LoadingUI.Instance?.CompleteAndHide();
+                LoadingUI.Instance?.HideImmediate();
                 Debug.LogError($"ルーム作成失敗: {startResult.ShutdownReason}");
 
                 ShowErrorMessage("サーバー作成に失敗しました。");
@@ -658,9 +658,11 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
         }
         finally
         {
-            LoadingUI.Instance?.CompleteAndHide();
             if (!success)
-                _isStartingGame = false;
+                {
+                    LoadingUI.Instance?.HideImmediate();
+                    _isStartingGame = false;
+                }
         }
     }
 

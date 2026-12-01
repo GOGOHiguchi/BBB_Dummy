@@ -315,7 +315,10 @@ public class LobbyMenuUI : NetworkBehaviour
         // クライアントはBasicSpawnerの切断コールバックで戻る
         if (isHost || runner == null)
         {
-            UnityEngine.SceneManagement.SceneManager.LoadScene("1_Title");
+            if (LoadingUI.Instance != null)
+                LoadingUI.Instance.LoadSceneWithTransition("1_Title", "タイトルへ戻っています...");
+            else
+                UnityEngine.SceneManagement.SceneManager.LoadScene("1_Title");
         }
     }
 }

@@ -174,6 +174,7 @@ public class GameManager : NetworkBehaviour
         Debug.Log($"[GameManager] トーナメント開始: {MaxHoles}ホール / コース順: {string.Join(" -> ", tournamentCourseQueue)}");
 
         CurrentState = GameState.Waiting;
+        LoadingUI.Instance?.SetNextMessage("コースへ移動中...");
         LoadScene(tournamentCourseQueue[0]);
         return true;
     }
@@ -449,6 +450,7 @@ public class GameManager : NetworkBehaviour
         {
             string nextScene = tournamentCourseQueue[CurrentHole];
             CurrentHole++;
+            LoadingUI.Instance?.SetNextMessage($"HOLE {CurrentHole + 1} へ移動中...");
             LoadScene(nextScene);
         }
         else
@@ -478,7 +480,7 @@ public class GameManager : NetworkBehaviour
                 }
             }
         }
-
+        LoadingUI.Instance?.SetNextMessage("ロビーへ帰還中...");
         LoadScene(lobbySceneName);
         Runner.Despawn(Object); // GameManager自身の破棄
     }

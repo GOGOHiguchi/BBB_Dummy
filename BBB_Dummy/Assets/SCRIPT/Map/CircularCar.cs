@@ -1,8 +1,8 @@
 using UnityEngine;
-using System.Collections;
 using System.Collections.Generic;
+using Fusion;
 
-public class CircularCar : MonoBehaviour
+public class CircularCar : NetworkBehaviour
 {
     [Header("回転中心設定")]
     [SerializeField] private Transform centerPoint;
@@ -19,7 +19,7 @@ public class CircularCar : MonoBehaviour
     [SerializeField] private float stunDuration = 2f;
 
     [Header("ノックバック設定（ボール専用）")]
-    [SerializeField] private float ballKnockbackMultiplier = 2.0f; // ボール吹き飛ばしの倍率
+    [SerializeField] private float ballKnockbackMultiplier = 2.0f;
 
     [Header("エフェクト設定")]
     [SerializeField] private GameObject hitEffectPrefab;
@@ -28,27 +28,51 @@ public class CircularCar : MonoBehaviour
 
     private Vector3 _center;
     private float _currentAngle;
+    private bool _initialized;
+
+    public override void Spawned()
+    {
+        InitializeOrbit();
+    }
 
     private void Start()
     {
+        // シーン配置オブジェクトでSpawnedより先にStartが呼ばれた場合の保険
+        InitializeOrbit();
+    }
+
+    private void InitializeOrbit()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
         _center = centerPoint != null ? centerPoint.position : centerOffset;
 
         Vector3 offset = transform.position - _center;
         offset.y = 0;
         _currentAngle = Mathf.Atan2(offset.z, offset.x);
-        
+
         if (radius <= 0.1f)
         {
             radius = offset.magnitude;
         }
     }
 
-    private void Update()
+    public override void FixedUpdateNetwork()
     {
-        if (!MapGameManager.IsGameStarted) return;
+        // ホスト（StateAuthority）だけが車の位置を計算し、NetworkTransformで全員へ同期する
+        if (!HasStateAuthority) return;
+
+        // MapGameManager と GameManager のどちらの開始フラグでも動作するようにする
+        bool isPlaying = MapGameManager.IsGameStarted ||
+                         (GameManager.Instance != null && GameManager.Instance.CurrentState == GameManager.GameState.Playing);
+
+        if (!isPlaying) return;
+
+        if (!_initialized) InitializeOrbit();
 
         float direction = clockwise ? -1f : 1f;
-        _currentAngle += direction * (speed / radius) * Time.deltaTime;
+        _currentAngle += direction * (speed / radius) * Runner.DeltaTime;
 
         Vector3 nextPosition = new Vector3(
             _center.x + Mathf.Cos(_currentAngle) * radius,
@@ -72,7 +96,6 @@ public class CircularCar : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        // ClosestPoint がエラーを起こさないようフォールバックを設定
         Vector3 hitPoint = transform.position;
         try
         {
@@ -88,7 +111,10 @@ public class CircularCar : MonoBehaviour
 
     private void ProcessHit(GameObject hitObject, Vector3 hitPoint)
     {
-        // 1. 除外タグ判定（最初にチェックして不要な処理をスキップ）
+        // 当たり判定と吹き飛ばしも StateAuthority に一本化
+        if (!HasStateAuthority) return;
+
+        // 1. 除外タグ判定
         foreach (string ignoreTag in ignoreEffectTags)
         {
             if (!string.IsNullOrEmpty(ignoreTag) && hitObject.CompareTag(ignoreTag))
@@ -97,41 +123,43 @@ public class CircularCar : MonoBehaviour
             }
         }
 
-        // 2. プレイヤー判定（ルートオブジェクトも含めて確実に取得）
+        // 2. プレイヤー判定
         PlayerMovement pm = hitObject.GetComponentInParent<PlayerMovement>();
         if (pm == null) pm = hitObject.GetComponent<PlayerMovement>();
         if (pm == null) pm = hitObject.GetComponentInChildren<PlayerMovement>();
 
         if (pm != null)
         {
-            // 車の進行方向（transform.forward）へ吹っ飛ばす
             Vector3 knockbackForce = (transform.forward * knockbackBackSpeed) + (Vector3.up * knockbackUpSpeed);
-            pm.ApplyKnockback(knockbackForce, stunDuration);
-            SpawnHitEffect(pm.transform.position + Vector3.up * 1.0f);
+            if (pm.ApplyKnockback(knockbackForce, stunDuration))
+            {
+                Rpc_SpawnHitEffect(pm.transform.position + Vector3.up * 1.0f);
+            }
             return;
         }
 
-        // 3. ボール（Ballタグ）判定
+        // 3. ボール判定
         if (hitObject.CompareTag("Ball") || hitObject.name.Contains("Ball"))
         {
             Rigidbody ballRb = hitObject.GetComponentInParent<Rigidbody>();
             if (ballRb == null) ballRb = hitObject.GetComponent<Rigidbody>();
 
-            if (ballRb != null)
+            if (ballRb != null && ballRb.GetComponent<NetworkObject>()?.HasStateAuthority == true)
             {
-                // 物理速度を一度リセットしてからノックバックを与える（確実に弾き飛ばすため）
                 ballRb.linearVelocity = Vector3.zero;
                 Vector3 ballKnockback = ((transform.forward * knockbackBackSpeed) + (Vector3.up * knockbackUpSpeed)) * ballKnockbackMultiplier;
                 ballRb.AddForce(ballKnockback, ForceMode.Impulse);
+                Rpc_SpawnHitEffect(hitPoint);
             }
             return;
         }
 
-        // 4. その他の衝突（弾など）
-        SpawnHitEffect(hitPoint);
+        // 4. その他の衝突
+        Rpc_SpawnHitEffect(hitPoint);
     }
 
-    private void SpawnHitEffect(Vector3 position)
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void Rpc_SpawnHitEffect(Vector3 position)
     {
         if (hitEffectPrefab != null)
         {
