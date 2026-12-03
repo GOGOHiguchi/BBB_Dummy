@@ -462,9 +462,8 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
 
         try
         {
-            string playerName = string.IsNullOrEmpty(createPlayerNameInput.text)
-                ? "Player"
-                : createPlayerNameInput.text;
+            SavePlayerName(createPlayerNameInput != null ? createPlayerNameInput.text : PlayerNameData.CurrentName);
+            string playerName = PlayerNameData.CurrentName;
 
             string serverName = string.IsNullOrEmpty(serverNameInput.text)
                 ? $"{playerName}'s Room"
@@ -622,12 +621,14 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
 
         try
         {
+            SaveCurrentPanelPlayerName();
             await ResetAndCreateRunner();
 
             var result = await _runner.StartGame(new StartGameArgs()
             {
                 GameMode = GameMode.Client,
                 SessionName = session.Name,
+                CustomLobbyName = "2_Lobby",
                 SceneManager = _runner.gameObject
                     .AddComponent<NetworkSceneManagerDefault>()
             });
@@ -643,7 +644,7 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
             }
 
             Debug.Log("サーバー参加成功");
-
+            LoadingUI.Instance?.CompleteAndHide();
             success = true;
             return true;
         }
@@ -678,44 +679,50 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
 
     private void SetupPlayerNameSaving()
     {
-        if (createPlayerNameInput != null)
-        {
-            createPlayerNameInput.text =
-                PlayerNameData.CurrentName;
+        SetupNameInputField(createPlayerNameInput);
+        SetupNameInputField(publicPlayerNameInput);
+        SetupNameInputField(privatePlayerNameInput);
+        SyncPlayerNameInputs();
+    }
 
-            createPlayerNameInput.onEndEdit.AddListener(
-                SavePlayerName
-            );
-        }
+    private void SetupNameInputField(TMP_InputField inputField)
+    {
+        if (inputField == null) return;
 
-        if (publicPlayerNameInput != null)
-        {
-            publicPlayerNameInput.text =
-                PlayerNameData.CurrentName;
-
-            publicPlayerNameInput.onEndEdit.AddListener(
-                SavePlayerName
-            );
-        }
-
-        if (privatePlayerNameInput != null)
-        {
-            privatePlayerNameInput.text =
-                PlayerNameData.CurrentName;
-
-            privatePlayerNameInput.onEndEdit.AddListener(
-                SavePlayerName
-            );
-        }
+        inputField.characterLimit = PlayerNameData.MaxNameLength;
+        inputField.onEndEdit.AddListener(SavePlayerName);
     }
 
     private void SavePlayerName(string name)
     {
         PlayerNameData.SetName(name);
+        SyncPlayerNameInputs();
 
-        Debug.Log(
-            $"[PlayerName] 保存: {PlayerNameData.CurrentName}"
-        );
+        Debug.Log($"[PlayerName] 保存: {PlayerNameData.CurrentName}");
+    }
+
+    private void SyncPlayerNameInputs()
+    {
+        string current = PlayerNameData.CurrentName;
+        if (createPlayerNameInput != null) createPlayerNameInput.SetTextWithoutNotify(current);
+        if (publicPlayerNameInput != null) publicPlayerNameInput.SetTextWithoutNotify(current);
+        if (privatePlayerNameInput != null) privatePlayerNameInput.SetTextWithoutNotify(current);
+    }
+
+    private void SaveCurrentPanelPlayerName()
+    {
+        if (currentPanel == createServerPanel && createPlayerNameInput != null)
+        {
+            SavePlayerName(createPlayerNameInput.text);
+        }
+        else if (currentPanel == publicSearchPanel && publicPlayerNameInput != null)
+        {
+            SavePlayerName(publicPlayerNameInput.text);
+        }
+        else if (currentPanel == privateSearchPanel && privatePlayerNameInput != null)
+        {
+            SavePlayerName(privatePlayerNameInput.text);
+        }
     }
 
     private async Task RecoverToLobbyAsync()
@@ -796,8 +803,14 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
     public void OnHostMigration(NetworkRunner runner, HostMigrationToken hostMigrationToken) { }
     public void OnReliableDataReceived(NetworkRunner runner, PlayerRef player, ReliableKey key, ReadOnlySpan<byte> data) { }
     public void OnReliableDataProgress(NetworkRunner runner, PlayerRef player, ReliableKey key, float progress) { }
-    public void OnSceneLoadDone(NetworkRunner runner) { }
-    public void OnSceneLoadStart(NetworkRunner runner) { }
+    public void OnSceneLoadStart(NetworkRunner runner)
+    {
+        LoadingUI.Instance?.NotifyFusionSceneLoadStart();
+    }
+    public void OnSceneLoadDone(NetworkRunner runner)
+    {
+        LoadingUI.Instance?.NotifyFusionSceneLoadDone();
+    }
     public void OnObjectExitAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     public void OnObjectEnterAOI(NetworkRunner runner, NetworkObject obj, PlayerRef player) { }
     #endregion

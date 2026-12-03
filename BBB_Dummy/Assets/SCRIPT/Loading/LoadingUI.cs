@@ -139,8 +139,11 @@ public class LoadingUI : MonoBehaviour
     {
         if (_isFusionSceneLoading)
             return;
+        
+        if (_isTransitioning)
+        return;
 
-        if (!_isShowing && !_isTransitioning)
+        if (!_isShowing)
         {
             onComplete?.Invoke();
             return;

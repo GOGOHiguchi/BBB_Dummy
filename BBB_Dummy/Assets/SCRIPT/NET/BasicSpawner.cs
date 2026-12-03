@@ -24,7 +24,10 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
 
     public static Vector3 LocalAimDirection { get; private set; }
     = Vector3.forward;
-
+    private void OnEnable()
+    {
+        CheckAndRegisterRunner();
+    }
     private void Update()
     {
         CheckAndRegisterRunner();
@@ -332,6 +335,12 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
     {
         var data = new NetworkInputData();
         Vector2 moveInput = Vector2.zero;
+
+        if (TextChatUI.IsChatInputFocused)
+        {
+            input.Set(data);// 空の入力を送って移動を止める
+            return;
+        }
         // キャラクター選択中はゲーム操作をネットワーク入力へ送らない。
         bool blockGameplayInput = CharacterSelectUI.IsAnyOpen || MapIntroController.IsIntroPlaying;
 

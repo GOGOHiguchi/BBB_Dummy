@@ -12,6 +12,7 @@ public class PlayerMovement : NetworkBehaviour
     public static PlayerMovement Local { get; private set; }
     private NetworkCharacterController _ncc;
     private CharacterController _cc;
+    public static PlayerMovement LocalPlayer { get; private set; }
     
     [Header("カメラターゲット")]
     [SerializeField] private Transform cameraTarget;
@@ -420,6 +421,7 @@ public class PlayerMovement : NetworkBehaviour
 
         if (HasInputAuthority)
         {
+            LocalPlayer = this;
             Local = this;
             if (opponentMiniMapIcon != null)
             {
@@ -1115,6 +1117,11 @@ public class PlayerMovement : NetworkBehaviour
             return;
         }
 
+        if (CharacterSelectUI.IsAnyOpen || TextChatUI.IsChatInputFocused)
+        {
+            return;
+        }
+
         UpdateLocalPickupPrediction();
 
         // キャラクター選択UI操作中は、ゲーム側のスロット・カーソル操作を止める。
@@ -1605,7 +1612,7 @@ public class PlayerMovement : NetworkBehaviour
     {
         var data = PlayerData;
         data.PlayerRef = Object.InputAuthority;
-        data.PlayerName = newName;
+        data.PlayerName = PlayerNameData.Sanitize(newName);
         PlayerData = data;
     }
 
@@ -1687,8 +1694,55 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
+    public void SendChatMessage(string message)
+    {
+        if (!Object.HasInputAuthority) return;
+        if (string.IsNullOrWhiteSpace(message)) return;
+
+        string trimmed = message.Trim();
+        if (trimmed.Length > 100)
+        {
+            trimmed = trimmed.Substring(0, 100);
+        }
+
+        RpcSendChatToHost(trimmed);
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    private void RpcSendChatToHost(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+
+        string senderName = PlayerData.PlayerName.ToString();
+        if (string.IsNullOrWhiteSpace(senderName))
+        {
+            senderName = "Player";
+        }
+
+        string trimmed = message.Trim();
+        if (trimmed.Length > 100)
+        {
+            trimmed = trimmed.Substring(0, 100);
+        }
+
+        RpcBroadcastChat(senderName, trimmed);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    private void RpcBroadcastChat(string senderName, string message)
+    {
+        if (TextChatUI.Instance != null)
+        {
+            TextChatUI.Instance.AddMessage(senderName, message);
+        }
+    }
+
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        if (LocalPlayer == this)
+        {
+            LocalPlayer = null;
+        }
         // スタン中に試合終了・退出してもループ音が残らないよう停止
         if (HasInputAuthority && _wasLocalStunned && AudioManager.instance != null)
         {
