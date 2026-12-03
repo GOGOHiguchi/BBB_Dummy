@@ -237,7 +237,7 @@ public class MapIntroController : MonoBehaviour
 
             // The first full sweep always finishes. If spawns are still pending,
             // smoothly rewind to the first route's start and repeat all route groups.
-            if (firstCycle || spawnCompleteMidCycle || IsEveryoneSpawned())
+            if (spawnCompleteMidCycle || IsEveryoneSpawned())
             {
                 yield return ReturnToGameplayCamera();
                 break;

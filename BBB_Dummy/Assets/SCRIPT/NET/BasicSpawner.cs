@@ -145,6 +145,8 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
         if (runner.GetPlayerObject(player) != null)
         {
             Debug.Log($"BasicSpawner: Player {player} は既にPlayerObject登録済みです。Spawnをスキップします。");
+            if (GameManager.Instance != null)
+                GameManager.Instance.ReportPlayerSpawned(player);
             return;
         }
 

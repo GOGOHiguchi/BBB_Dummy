@@ -221,9 +221,14 @@ public class GameManager : NetworkBehaviour
     {
         if (!HasStateAuthority || Runner == null || !Runner.IsRunning)
             return;
+
         SpawnedPlayers.Clear();
         foreach (PlayerRef player in Runner.ActivePlayers)
-            SpawnedPlayers.Add(player, false);
+        {
+            bool alreadySpawned = Runner.GetPlayerObject(player) != null;
+            SpawnedPlayers.Add(player, alreadySpawned);
+        }
+
         Debug.Log($"[GameManager] Spawn追跡開始: {SpawnedPlayers.Count}人");
     }
 

@@ -601,7 +601,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f4d9a2b7c1e4a6d9b3f5c8e2a7d1b60, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CharacterModelSwitcher
-  modelDatabase: {fileID: 0}
+  modelDatabase: {fileID: 11400000, guid: 9592a37481a5de644bcd9667463148ad, type: 2}
   maleModelPrefab: {fileID: 7478225697116208144, guid: 6fb37f825ee63264b9c2600bf1a52006, type: 3}
   femaleModelPrefab: {fileID: 6252356961377389083, guid: 2db03e7c8a8135146b280e5da7e0289c, type: 3}
   characterVisualRoot: {fileID: 1124980616883435515}
