@@ -450,7 +450,7 @@ public class GameManager : NetworkBehaviour
         {
             string nextScene = tournamentCourseQueue[CurrentHole];
             CurrentHole++;
-            LoadingUI.Instance?.SetNextMessage($"HOLE {CurrentHole + 1} へ移動中...");
+            LoadingUI.Instance?.SetNextMessage($"HOLE {CurrentHole} へ移動中...");
             LoadScene(nextScene);
         }
         else

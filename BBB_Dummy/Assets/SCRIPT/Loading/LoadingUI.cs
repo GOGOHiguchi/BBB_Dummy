@@ -179,7 +179,10 @@ public class LoadingUI : MonoBehaviour
     public void NotifyFusionSceneLoadStart()
     {
         _isFusionSceneLoading = true;
-        Show(_nextSceneMessage);
+        if (!_isShowing)
+            {
+                Show(); // 未表示のときだけデフォルト（Now Loading）で開く
+            }
     }
 
     public void NotifyFusionSceneLoadDone()
