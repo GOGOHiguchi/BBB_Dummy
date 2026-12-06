@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: e7abfb5378d449f8a378b427f88dc094
+AssemblyDefinitionImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Editor/LaFinca.Vehicles.Demo.Editor.asmdef
+  uploadId: 1039272

@@ -1,0 +1,18 @@
+{
+    "name": "LaFinca.Vehicles.Editor",
+    "rootNamespace": "LaFinca.Vehicles.Editor",
+    "references": [
+        "LaFinca.Vehicles"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

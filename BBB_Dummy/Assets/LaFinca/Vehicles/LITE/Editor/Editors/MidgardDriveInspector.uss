@@ -1,0 +1,620 @@
+/* Midgard Drive Inspector: header, summary tiles, segmented tabs, cards and range fields.
+   Dark skin by default; .md-light carries the light-skin overrides. */
+
+.md-root {
+    margin-top: 2px;
+}
+
+/* ---- header (the gradient image is set from C#) ---- */
+.md-header {
+    background-color: rgb(20, 33, 44);
+    border-radius: 7px;
+    border-left-width: 4px;
+    border-left-color: rgb(110, 214, 245);
+    padding: 9px 11px 10px 11px;
+    margin: 2px 0 7px 0;
+}
+
+.md-header-row {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.md-brand {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: rgb(127, 220, 247);
+}
+
+.md-title {
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: rgb(244, 248, 250);
+    margin-top: 2px;
+}
+
+.md-subtitle {
+    font-size: 11px;
+    color: rgb(156, 178, 191);
+    margin-top: 1px;
+}
+
+.md-pill {
+    border-radius: 10px;
+    padding: 3px 10px;
+    margin-top: 2px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.md-pill--ok { background-color: rgba(80, 180, 110, 0.22); color: rgb(143, 224, 166); }
+.md-pill--warn { background-color: rgba(230, 170, 60, 0.22); color: rgb(244, 200, 110); }
+.md-pill--error { background-color: rgba(230, 80, 70, 0.25); color: rgb(250, 140, 130); }
+
+.md-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.md-action {
+    margin: 0 5px 0 0;
+    padding: 3px 11px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.06);
+    color: rgb(222, 232, 238);
+}
+
+.md-action:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.md-action--primary {
+    background-color: rgb(38, 128, 160);
+    border-color: rgb(80, 175, 210);
+    color: rgb(244, 252, 255);
+    -unity-font-style: bold;
+}
+
+.md-action--primary:hover {
+    background-color: rgb(48, 146, 182);
+}
+
+/* ---- summary tiles ---- */
+.md-tiles {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin: 0 -3px 8px -3px;
+}
+
+.md-tile {
+    flex-grow: 1;
+    flex-basis: 72px;
+    min-width: 72px;
+    background-color: rgba(255, 255, 255, 0.045);
+    border-radius: 6px;
+    border-top-width: 2px;
+    border-top-color: rgba(110, 214, 245, 0.55);
+    padding: 6px 8px 6px 8px;
+    margin: 3px;
+}
+
+.md-tile-label {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: rgb(138, 160, 172);
+}
+
+.md-tile-value {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgb(236, 242, 246);
+    margin-top: 2px;
+}
+
+.md-tile-hint {
+    font-size: 9px;
+    color: rgb(128, 148, 160);
+}
+
+/* ---- segmented tabs ---- */
+.md-tabs {
+    flex-direction: row;
+    flex-wrap: wrap;
+    background-color: rgba(0, 0, 0, 0.28);
+    border-radius: 7px;
+    padding: 3px;
+    margin-bottom: 9px;
+}
+
+.md-tab {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 5px;
+    padding: 4px 8px 5px 8px;
+    margin: 0;
+    color: rgb(156, 178, 191);
+}
+
+.md-tab:hover {
+    color: rgb(232, 247, 252);
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.md-tab--active {
+    background-color: rgba(110, 214, 245, 0.2);
+    color: rgb(236, 250, 255);
+    -unity-font-style: bold;
+}
+
+.md-tab--active:hover {
+    background-color: rgba(110, 214, 245, 0.26);
+}
+
+/* ---- cards ---- */
+.md-card {
+    background-color: rgba(255, 255, 255, 0.03);
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.07);
+    padding: 8px 10px 9px 10px;
+    margin: 0 0 8px 0;
+}
+
+.md-card-header {
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-card-accent {
+    width: 3px;
+    height: 15px;
+    background-color: rgb(110, 214, 245);
+    border-radius: 2px;
+    margin-right: 7px;
+}
+
+.md-card-title {
+    -unity-font-style: bold;
+    font-size: 12px;
+    color: rgb(236, 242, 246);
+}
+
+.md-card-desc {
+    color: rgb(132, 154, 166);
+    font-size: 10px;
+    white-space: normal;
+    margin: 2px 0 7px 10px;
+}
+
+.md-card--collapsible .md-card-header {
+    cursor: link;
+}
+
+.md-card--collapsible .md-card-title {
+    flex-grow: 1;
+}
+
+.md-card-chevron {
+    font-size: 12px;
+    color: rgb(127, 220, 247);
+    padding: 0 2px;
+}
+
+.md-card--closed {
+    padding-bottom: 6px;
+}
+
+.md-card--closed .md-card-desc {
+    margin-bottom: 0;
+}
+
+.md-card-body {
+    margin-top: 2px;
+}
+
+.md-card .unity-base-field__label {
+    color: rgb(204, 214, 220);
+}
+
+.md-card .unity-foldout__text {
+    -unity-font-style: bold;
+    color: rgb(204, 214, 220);
+}
+
+.md-note {
+    color: rgb(132, 154, 166);
+    font-size: 10px;
+    white-space: normal;
+    margin: 2px 2px 8px 2px;
+}
+
+.md-empty {
+    color: rgb(132, 154, 166);
+    -unity-font-style: italic;
+    margin: 2px;
+}
+
+/* ---- range field ---- */
+.md-range {
+    margin: 2px 0 6px 0;
+}
+
+.md-range-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-range-label {
+    width: 36%;
+    min-width: 100px;
+    color: rgb(204, 214, 220);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 2px;
+}
+
+.md-range-slider {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin: 0 6px 0 0;
+}
+
+.md-range-input {
+    width: 66px;
+    margin: 0;
+}
+
+.md-range-unit {
+    width: 38px;
+    color: rgb(132, 154, 166);
+    font-size: 10px;
+    margin-left: 5px;
+}
+
+.md-range-band {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    background-color: rgba(110, 214, 245, 0.45);
+    border-radius: 2px;
+}
+
+.md-range-info {
+    flex-direction: row;
+    align-items: center;
+    margin: 2px 0 0 0;
+}
+
+.md-range-spacer {
+    width: 36%;
+    min-width: 100px;
+    flex-shrink: 0;
+}
+
+.md-range-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    background-color: rgba(110, 214, 245, 0.85);
+}
+
+.md-range-status {
+    font-size: 10px;
+    color: rgb(128, 148, 160);
+    white-space: normal;
+    flex-shrink: 1;
+}
+
+.md-range--out .md-range-dot { background-color: rgb(244, 180, 80); }
+.md-range--out .md-range-status { color: rgb(244, 200, 110); }
+.md-range--out .unity-base-text-field__input { border-color: rgb(196, 146, 58); }
+
+/* ---- values the motor writes at Play ---- */
+.md-authority {
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 255, 255, 0.05);
+    padding: 4px 0 5px 0;
+}
+
+.md-authority-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.md-authority-name {
+    width: 36%;
+    min-width: 100px;
+    color: rgb(204, 214, 220);
+    padding-left: 2px;
+}
+
+.md-authority-value {
+    flex-grow: 1;
+    -unity-font-style: bold;
+    color: rgb(236, 242, 246);
+}
+
+.md-authority-fixed {
+    font-size: 10px;
+    color: rgb(128, 148, 160);
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.06);
+    padding: 1px 8px;
+}
+
+.md-authority-source {
+    font-size: 10px;
+    color: rgb(128, 148, 160);
+    white-space: normal;
+    margin-left: 36%;
+    padding-left: 2px;
+}
+
+/* ---- modules ---- */
+.md-module {
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.06);
+    padding: 7px 0 7px 0;
+}
+
+.md-module-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.md-module-name {
+    -unity-font-style: bold;
+    color: rgb(236, 242, 246);
+    margin-right: 7px;
+}
+
+.md-module-summary {
+    font-size: 10px;
+    color: rgb(128, 148, 160);
+    white-space: normal;
+    margin: 3px 0 0 0;
+}
+
+.md-module-meta {
+    font-size: 10px;
+    color: rgb(128, 148, 160);
+    flex-grow: 1;
+    margin-left: 6px;
+}
+
+.md-module-panel {
+    margin: 6px 0 0 0;
+    padding: 4px 0 0 10px;
+    border-left-width: 2px;
+    border-left-color: rgba(110, 214, 245, 0.35);
+}
+
+.md-module-sub {
+    padding: 4px 0 4px 0;
+}
+
+.md-module-fields {
+    margin: 4px 0 0 0;
+}
+
+.md-chip {
+    font-size: 10px;
+    -unity-font-style: bold;
+    border-radius: 8px;
+    padding: 1px 8px;
+    background-color: rgba(255, 255, 255, 0.07);
+    color: rgb(156, 178, 191);
+}
+
+.md-chip--on { background-color: rgba(80, 180, 110, 0.22); color: rgb(143, 224, 166); }
+.md-chip--off { background-color: rgba(110, 214, 245, 0.14); color: rgb(150, 215, 238); }
+.md-chip--none { background-color: rgba(255, 255, 255, 0.05); color: rgb(128, 148, 160); }
+
+/* ---- add-on feature cards ---- */
+.md-section-label {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: rgb(127, 220, 247);
+    margin: 6px 2px 5px 2px;
+}
+
+.md-feature .md-chip {
+    margin-right: 6px;
+}
+
+.md-feature--off .md-card-title {
+    color: rgb(170, 186, 196);
+}
+
+.md-feature--off .md-card-accent {
+    background-color: rgba(110, 214, 245, 0.35);
+}
+
+.md-feature-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 2px 0 6px 0;
+}
+
+.md-subhead {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(127, 220, 247);
+    margin: 8px 0 3px 2px;
+    padding-bottom: 2px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(110, 214, 245, 0.18);
+}
+
+.md-fields {
+    margin-bottom: 2px;
+}
+
+/* The group titles come from .md-subhead; the [Header] a PropertyField draws itself would repeat them. */
+.md-fields .unity-decorator-drawers-container {
+    display: none;
+}
+
+.md-range--plain {
+    margin-bottom: 3px;
+}
+
+.md-inline-profile {
+    margin: 2px 0 6px 12px;
+    padding-left: 8px;
+    border-left-width: 2px;
+    border-left-color: rgba(110, 214, 245, 0.3);
+}
+
+.md-managed {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    background-color: rgba(110, 214, 245, 0.08);
+    border-left-width: 3px;
+    border-left-color: rgb(110, 214, 245);
+    border-radius: 5px;
+    padding: 6px 8px;
+    margin: 2px 0 6px 0;
+}
+
+.md-managed-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+    color: rgb(204, 214, 220);
+    margin-right: 6px;
+}
+
+.md-light .md-managed { background-color: rgba(30, 150, 190, 0.08); border-left-color: rgb(30, 150, 190); }
+.md-light .md-managed-text { color: rgb(36, 46, 52); }
+
+/* ---- Play Mode banner and "who controls this" notes ---- */
+.md-play {
+    background-color: rgba(230, 170, 60, 0.12);
+    border-left-width: 3px;
+    border-left-color: rgb(244, 180, 80);
+    border-radius: 6px;
+    padding: 7px 9px 8px 9px;
+    margin: 0 0 8px 0;
+}
+
+.md-play-title {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: rgb(244, 190, 100);
+}
+
+.md-play-text {
+    white-space: normal;
+    color: rgb(222, 214, 196);
+    margin: 2px 0 4px 0;
+}
+
+.md-play-warn {
+    white-space: normal;
+    -unity-font-style: bold;
+    color: rgb(250, 200, 120);
+    margin: 2px 0 0 0;
+}
+
+.md-control-note {
+    font-size: 10px;
+    white-space: normal;
+    color: rgb(150, 215, 238);
+    background-color: rgba(110, 214, 245, 0.08);
+    border-radius: 4px;
+    padding: 4px 6px;
+    margin: 0 0 6px 10px;
+}
+
+.md-light .md-play-text { color: rgb(70, 56, 30); }
+.md-light .md-play-title, .md-light .md-play-warn { color: rgb(150, 95, 10); }
+.md-light .md-control-note { color: rgb(20, 100, 140); background-color: rgba(30, 150, 190, 0.08); }
+
+/* ---- input bindings ---- */
+.md-binding-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 1px 0 4px 0;
+}
+
+.md-binding-spacer {
+    width: 36%;
+    min-width: 100px;
+    flex-shrink: 0;
+}
+
+.md-key {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(222, 236, 244);
+    background-color: rgba(255, 255, 255, 0.08);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0 5px;
+    margin: 0 4px 2px 0;
+}
+
+.md-key--pad {
+    background-color: rgba(110, 214, 245, 0.12);
+    border-color: rgba(110, 214, 245, 0.3);
+}
+
+.md-key--missing {
+    color: rgb(244, 200, 110);
+    background-color: rgba(230, 170, 60, 0.12);
+    border-color: rgba(230, 170, 60, 0.35);
+}
+
+/* ---- light skin ---- */
+.md-light .md-section-label, .md-light .md-subhead { color: rgb(20, 120, 160); }
+.md-light .md-subhead { border-bottom-color: rgba(30, 150, 190, 0.25); }
+.md-light .md-feature--off .md-card-title { color: rgb(80, 94, 102); }
+.md-light .md-key { color: rgb(24, 32, 38); background-color: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.18); }
+.md-light .md-key--pad { background-color: rgba(30, 150, 190, 0.12); }
+.md-light .md-key--missing { color: rgb(150, 100, 10); }
+.md-light .md-module { border-top-color: rgba(0, 0, 0, 0.08); }
+.md-light .md-module-name { color: rgb(24, 32, 38); }
+.md-light .md-module-summary, .md-light .md-module-meta { color: rgb(86, 100, 108); }
+.md-light .md-chip { background-color: rgba(0, 0, 0, 0.06); color: rgb(70, 84, 92); }
+.md-light .md-chip--on { color: rgb(30, 120, 60); }
+.md-light .md-chip--off { color: rgb(20, 110, 150); }
+.md-light .md-authority { border-bottom-color: rgba(0, 0, 0, 0.08); }
+.md-light .md-authority-name { color: rgb(36, 46, 52); }
+.md-light .md-authority-value { color: rgb(24, 32, 38); }
+.md-light .md-authority-fixed, .md-light .md-authority-source { color: rgb(86, 100, 108); }
+.md-light .md-header { background-color: rgb(226, 238, 244); border-left-color: rgb(30, 150, 190); }
+.md-light .md-brand { color: rgb(20, 120, 160); }
+.md-light .md-title { color: rgb(20, 30, 38); }
+.md-light .md-subtitle, .md-light .md-tile-label, .md-light .md-tile-hint, .md-light .md-card-desc, .md-light .md-note,
+.md-light .md-empty, .md-light .md-range-unit, .md-light .md-range-status { color: rgb(86, 100, 108); }
+.md-light .md-action { background-color: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.15); color: rgb(30, 40, 46); }
+.md-light .md-action--primary { background-color: rgb(30, 140, 180); border-color: rgb(20, 110, 150); color: rgb(255, 255, 255); }
+.md-light .md-tile { background-color: rgba(0, 0, 0, 0.05); border-top-color: rgba(30, 150, 190, 0.6); }
+.md-light .md-tile-value, .md-light .md-card-title { color: rgb(24, 32, 38); }
+.md-light .md-tabs { background-color: rgba(0, 0, 0, 0.08); }
+.md-light .md-tab { color: rgb(70, 84, 92); }
+.md-light .md-tab:hover { color: rgb(10, 20, 26); background-color: rgba(0, 0, 0, 0.05); }
+.md-light .md-tab--active { color: rgb(10, 60, 80); background-color: rgba(30, 150, 190, 0.18); }
+.md-light .md-card { background-color: rgba(0, 0, 0, 0.025); border-color: rgba(0, 0, 0, 0.1); }
+.md-light .md-card-accent { background-color: rgb(30, 150, 190); }
+.md-light .md-card-chevron { color: rgb(20, 120, 160); }
+.md-light .md-card .unity-base-field__label, .md-light .md-range-label, .md-light .md-card .unity-foldout__text { color: rgb(36, 46, 52); }
+.md-light .md-range-band { background-color: rgba(30, 150, 190, 0.45); }
+.md-light .md-range-dot { background-color: rgb(30, 150, 190); }
+.md-light .md-pill--ok { color: rgb(30, 120, 60); }
+.md-light .md-pill--warn { color: rgb(150, 100, 10); }
+.md-light .md-pill--error { color: rgb(170, 40, 30); }

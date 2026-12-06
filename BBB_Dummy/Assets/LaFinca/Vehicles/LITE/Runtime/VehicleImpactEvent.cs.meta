@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: d5631e4c3c63bce469620b9dbb457654
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Runtime/VehicleImpactEvent.cs
+  uploadId: 1039272

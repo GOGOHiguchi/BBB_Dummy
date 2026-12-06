@@ -1,0 +1,14 @@
+{
+    "name": "LaFinca.Vehicles.Demo.Rendering",
+    "rootNamespace": "LaFinca.Vehicles.Samples",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

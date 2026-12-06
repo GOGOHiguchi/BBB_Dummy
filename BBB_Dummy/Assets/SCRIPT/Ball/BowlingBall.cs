@@ -51,6 +51,26 @@ public class BowlingBall : NetworkBehaviour
     private Vector3 _initialRightDir;
     private float _curveSign = -1f; // -1: 左曲がり, +1: 右曲がり
     private float _throwElapsedTime = 0f;
+    // 持ち主のプレイヤー参照（OBトリガー等からコースアウトを呼ぶ用）
+    public PlayerMovement OwnerPlayer { get; private set; }
+
+    public void SetOwner(PlayerMovement owner)
+    {
+        OwnerPlayer = owner;
+    }
+
+    public void ResetThrowState()
+    {
+        _wasKinematic = true;
+        _throwElapsedTime = 0f;
+
+        if (rb != null)
+        {
+            rb.isKinematic = false;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+    }
 
     private void Awake()
     {

@@ -1,0 +1,25 @@
+{
+    "name": "LaFinca.Vehicles.InputSystem",
+    "rootNamespace": "LaFinca.Vehicles.InputSystem",
+    "references": [
+        "LaFinca.Vehicles",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "LAFINCA_VEHICLES_INPUTSYSTEM"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "1.7.0",
+            "define": "LAFINCA_VEHICLES_INPUTSYSTEM"
+        }
+    ],
+    "noEngineReferences": false
+}

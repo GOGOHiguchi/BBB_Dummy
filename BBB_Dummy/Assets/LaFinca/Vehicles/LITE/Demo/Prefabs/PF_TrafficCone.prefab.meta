@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: cb3c1025643944a43a2a131ca3059a13
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Prefabs/PF_TrafficCone.prefab
+  uploadId: 1039272

@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: b12c006584c545b4ad5ad7830a6de81d
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Materials/garage_shelf.mat
+  uploadId: 1039272

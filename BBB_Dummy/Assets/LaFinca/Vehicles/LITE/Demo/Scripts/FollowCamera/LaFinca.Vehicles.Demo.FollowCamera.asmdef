@@ -1,0 +1,16 @@
+{
+    "name": "LaFinca.Vehicles.Demo.FollowCamera",
+    "rootNamespace": "LaFinca.Vehicles.Samples",
+    "references": [
+        "LaFinca.Vehicles"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

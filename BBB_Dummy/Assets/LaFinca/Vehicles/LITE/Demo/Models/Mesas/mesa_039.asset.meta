@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 6c10925c0f9e09648ab378ff641042b1
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 4300000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Models/Mesas/mesa_039.asset
+  uploadId: 1039272

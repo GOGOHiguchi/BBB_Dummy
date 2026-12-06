@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 720f63d1b20440fa9a17c068f10bd30f
+AssemblyDefinitionImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Scripts/FollowCamera/LaFinca.Vehicles.Demo.FollowCamera.asmdef
+  uploadId: 1039272

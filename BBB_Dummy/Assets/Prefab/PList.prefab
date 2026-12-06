@@ -617,8 +617,8 @@ MonoBehaviour:
       m_Calls: []
   m_text: "\u304A\u306A\u307E\u3048"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: d9c852b15dd337e42b53eba46ef28db6, type: 2}
-  m_sharedMaterial: {fileID: 763424241404074547, guid: d9c852b15dd337e42b53eba46ef28db6, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: be2d9e6472cf4154eb49a526bd4f6e73, type: 2}
+  m_sharedMaterial: {fileID: 2100000, guid: dcca07014b4257948b4c9c22504464dd, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -779,4 +779,3 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LobbyPlayerListItemUI
   nameText: {fileID: 8081892316245308106}
-  pingText: {fileID: 0}

@@ -324,7 +324,7 @@ public class GameManager : NetworkBehaviour
             data.CurrentHoleScore = 0;
             PlayerDatas.Set(kvp.Key, data);
         }
-
+        UnlockAllPlayersFromResult();
         Debug.Log($"第 {CurrentHole}/{MaxHoles} ホール開始カウントダウン！全員のカメラ復帰完了");
     }
 
@@ -445,6 +445,7 @@ public class GameManager : NetworkBehaviour
             CurrentState = GameState.GameResult;
             Debug.Log("全ホール終了！「ロビー帰還まで」表示中");
         }
+        LockAllPlayersForResult();
     }
 
     private void ProceedToNextHoleOrFinish()
@@ -462,7 +463,36 @@ public class GameManager : NetworkBehaviour
         {
             CurrentState = GameState.GameResult;
             StateTimer = TickTimer.CreateFromSeconds(Runner, resultTime);
+            LockAllPlayersForResult();
             Debug.Log("全ホール終了！最終リザルト表示");
+        }
+    }
+
+    private void LockAllPlayersForResult()
+    {
+        if (!HasStateAuthority || Runner == null || !Runner.IsRunning) return;
+
+        foreach (var player in Runner.ActivePlayers)
+        {
+            var playerObj = Runner.GetPlayerObject(player);
+            if (playerObj != null && playerObj.TryGetComponent(out PlayerMovement movement))
+            {
+                movement.BeginResultLock();
+            }
+        }
+    }
+
+    private void UnlockAllPlayersFromResult()
+    {
+        if (!HasStateAuthority || Runner == null || !Runner.IsRunning) return;
+
+        foreach (var player in Runner.ActivePlayers)
+        {
+            var playerObj = Runner.GetPlayerObject(player);
+            if (playerObj != null && playerObj.TryGetComponent(out PlayerMovement movement))
+            {
+                movement.ClearResultLock();
+            }
         }
     }
 

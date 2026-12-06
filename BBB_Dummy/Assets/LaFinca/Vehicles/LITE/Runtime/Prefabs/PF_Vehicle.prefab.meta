@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: c75847210ab3ad53fff17351e706af2a
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Runtime/Prefabs/PF_Vehicle.prefab
+  uploadId: 1039272

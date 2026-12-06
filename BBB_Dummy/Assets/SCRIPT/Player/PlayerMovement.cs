@@ -121,7 +121,10 @@ public class PlayerMovement : NetworkBehaviour
     [Tooltip("最大チャージ時の投球速度（Unity単位/秒）")]
     [SerializeField] private float maxThrowSpeed = 15f;
     [SerializeField] private float pickupDistance = 2.5f;
-
+    [Tooltip("ボールの水没・OB判定に使う球の半径")]
+    [SerializeField] private float ballHazardCheckRadius = 0.2f;
+    [Tooltip("コースアウト（OB）専用レイヤーを使う場合は指定（未設定でも可）")]
+    [SerializeField] private LayerMask outOfBoundsLayer;
     [Header("ロケットランチャー設定")]
     [SerializeField] private RocketLauncherController rocketLauncherController;
     [SerializeField] private GameObject rocketLauncherObject;
@@ -164,6 +167,12 @@ public class PlayerMovement : NetworkBehaviour
     [Networked]
     public NetworkBool IsPinFinished { get; set; }
 
+    // リザルト画面表示中の操作ロック（未ゴールプレイヤー用）
+    [Networked]
+    public NetworkBool IsResultLocked { get; set; }
+
+    private bool _wasInResultState;
+
     [Networked] public NetworkPlayerData PlayerData { get; set; }
 
     // --- ボール関連の同期変数 ---
@@ -194,6 +203,24 @@ public class PlayerMovement : NetworkBehaviour
     public NetworkArray<int> ItemTypes { get; }
     [Networked, Capacity(3)]
     public NetworkArray<int> ItemMaxUses { get; }
+
+    [Header("コースアウト・水没判定設定")]
+    [SerializeField] private LayerMask waterLayer;
+    [Tooltip("プレイヤー足元から首までの高さ（CharacterControllerのheight=1.8なら1.45前後）")]
+    [SerializeField] private float neckHeightOffset = 1.45f;
+    [SerializeField] private float neckCheckRadius = 0.15f;
+    [SerializeField] private float courseOutStunDuration = 2.0f;
+    [Tooltip("復帰時にボールを配置するチェックポイントからの相対位置")]
+    [SerializeField] private Vector3 ballRespawnOffset = new Vector3(0f, 0.5f, 1.5f);
+
+    [Networked] private Vector3 LastCheckpointPos { get; set; }
+    [Networked] private Quaternion LastCheckpointRot { get; set; }
+    [Networked] private TickTimer CourseOutCooldown { get; set; }
+    [Header("落下保険設定")]
+    [SerializeField] private bool useFallYThreshold = true;
+    [SerializeField] private float fallYThreshold = -20f;
+
+    [Networked] public int CurrentCheckpointIndex { get; private set; }
 
     private void SetCurrentVelocityY(float y)
     {
@@ -245,7 +272,7 @@ public class PlayerMovement : NetworkBehaviour
     // エモート（バク宙など）用のジャンプ実行メソッド
     public void TriggerEmoteJump(float jumpPower)
     {
-        if (IsPinFinished) return;
+        if (IsPinFinished || IsInResultState()) return;
 
         var cc = GetComponent<CharacterController>();
         if (cc != null && cc.isGrounded)
@@ -258,7 +285,7 @@ public class PlayerMovement : NetworkBehaviour
     public bool ApplyKnockback(Vector3 forceDirection, float stunTime)
     {
         // ピン撃破後は追加の攻撃・ノックバックを受け付けない
-        if (!HasStateAuthority || IsPinFinished) return false;
+        if (!HasStateAuthority || IsPinFinished || IsInResultState()) return false;
 
         // 無敵状態・シールド状態なら攻撃を無効化
         if (IsInvincible) return false;
@@ -345,7 +372,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void ApplyDash(float speedMultiplier, float duration)
     {
-        if (!HasStateAuthority || IsPinFinished) return;
+        if (!HasStateAuthority || IsPinFinished || IsInResultState()) return;
 
         CurrentDashMultiplier = speedMultiplier;
         DashTimer = TickTimer.CreateFromSeconds(Runner, duration);
@@ -353,7 +380,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public void RequestSatelliteLaser(Vector3 targetPosition)
     {
-        if (!HasInputAuthority || IsPinFinished) return;
+        if (!HasInputAuthority || IsPinFinished || IsInResultState()) return;
         if (!IsReadyingSatelliteLaser) return;
 
         if (bl_MiniMap.ActiveMiniMap != null)
@@ -367,7 +394,7 @@ public class PlayerMovement : NetworkBehaviour
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     private void RpcRequestSatelliteLaser(Vector3 targetPosition)
     {
-        if (IsPinFinished || !IsReadyingSatelliteLaser) return;
+        if (IsPinFinished || IsInResultState() || !IsReadyingSatelliteLaser) return;
         if (AimingSlotIndex < 0 || AimingSlotIndex >= 3) return;
         if (ItemRests[AimingSlotIndex] <= 0) return;
 
@@ -415,7 +442,13 @@ public class PlayerMovement : NetworkBehaviour
                 holdPoint.rotation,
                 Object.InputAuthority
             );
-
+            if (MyBall != null && MyBall.TryGetComponent(out BowlingBall spawnedBall))
+            {
+                spawnedBall.SetOwner(this);
+            }
+            LastCheckpointPos = transform.position;
+            LastCheckpointRot = transform.rotation;
+            CurrentCheckpointIndex = -1;
             IsHoldingBall = true;
         }
 
@@ -610,14 +643,24 @@ public class PlayerMovement : NetworkBehaviour
         }
 
         var gm = GameManager.Instance;
-        bool isTournament = gm != null && gm.Runner != null && gm.Runner.IsRunning && gm.IsTournamentRunning;
+        bool hasValidGm = gm != null && gm.Object != null && gm.Object.IsValid && gm.Runner != null && gm.Runner.IsRunning;
+        bool isTournament = hasValidGm && gm.IsTournamentRunning;
         var currentGameState = isTournament ? gm.CurrentState : GameManager.GameState.Playing;
 
         bool isIntroWaiting = MapIntroController.IsIntroPlaying
             || (isTournament && currentGameState == GameManager.GameState.Waiting);
-        bool isResultState = isTournament
-            && (currentGameState == GameManager.GameState.HoleResult || currentGameState == GameManager.GameState.GameResult);
+        bool isResultState = IsInResultState();
         bool isCountdown = isTournament && currentGameState == GameManager.GameState.Countdown;
+        if (HasStateAuthority && !isIntroWaiting && !isResultState && !IsPinFinished)
+        {
+            CheckWaterSubmersion();
+            CheckBallCourseOut();
+            // OBコライダーすり抜け時の安全装置
+            if (useFallYThreshold && transform.position.y < fallYThreshold)
+            {
+                TriggerCourseOut();
+            }
+        }
         bool isStunned = !StunTimer.ExpiredOrNotRunning(Runner);
 
         if (isIntroWaiting || isResultState || isStunned)
@@ -626,9 +669,17 @@ public class PlayerMovement : NetworkBehaviour
             if (CurrentCharge > 0f) CurrentCharge = 0f;
             ThrowBufferTimer = TickTimer.None;
 
+            if (isResultState && HasStateAuthority)
+            {
+                IsAimingRocket = false;
+                AimingSlotIndex = -1;
+                IsReadyingSatelliteLaser = false;
+                IsInvincible = false;
+            }
+
             if (_cc != null)
             {
-                if (isStunned)
+                if (isStunned && !isResultState)
                 {
                     if (!_cc.isGrounded)
                     {
@@ -652,6 +703,13 @@ public class PlayerMovement : NetworkBehaviour
 
                     _cc.Move(CurrentVelocity * Runner.DeltaTime);
                 }
+            }
+            // ボール保持中にリザルトへ入った場合も、空中に置き去りにせず手元へ追従させる
+            if (HasStateAuthority && IsHoldingBall && MyBall != null && holdPoint != null)
+            {
+                var ballRb = MyBall.GetComponent<Rigidbody>();
+                if (ballRb != null) ballRb.isKinematic = true;
+                MyBall.transform.SetPositionAndRotation(holdPoint.position, holdPoint.rotation);
             }
             return;
         }
@@ -1038,7 +1096,7 @@ public class PlayerMovement : NetworkBehaviour
 
     public bool TryPickupItem(int itemType, int maxUses)
     {
-        if (IsPinFinished) return false;
+        if (IsPinFinished || IsInResultState()) return false;
 
         bool pickedUp = false;
         
@@ -1077,6 +1135,245 @@ public class PlayerMovement : NetworkBehaviour
         return pickedUp;
     }
 
+    public bool TrySetCheckpoint(int checkpointIndex, Vector3 position, Quaternion rotation)
+    {
+        if (!HasStateAuthority) return false;
+
+        // 逆走で手前のチェックポイントに上書きされるのを防止
+        if (checkpointIndex <= CurrentCheckpointIndex) return false;
+
+        CurrentCheckpointIndex = checkpointIndex;
+        LastCheckpointPos = position;
+        LastCheckpointRot = rotation;
+
+        RpcNotifyCheckpoint(checkpointIndex);
+        return true;
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    private void RpcNotifyCheckpoint(int checkpointIndex)
+    {
+        Debug.Log($"チェックポイント {checkpointIndex + 1} を通過！");
+        // チェックポイント通過時のUI表示やSE再生をここに記述
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    private void RpcNotifyOutOfBounds()
+    {
+        Debug.Log("コースアウト！チェックポイントへ復帰します。");
+        // コースアウト時のUI表示・画面フェード・SE再生をここに記述
+    }
+
+    /// <summary>
+    /// 首の高さがWaterレイヤーのTriggerに入ったかチェック
+    /// </summary>
+    private readonly Collider[] _waterHitBuffer = new Collider[1];
+    private void CheckWaterSubmersion()
+    {
+        if (!CourseOutCooldown.ExpiredOrNotRunning(Runner)) return;
+
+        Vector3 neckPos = transform.position + Vector3.up * neckHeightOffset;
+        int hitCount = Runner.GetPhysicsScene().OverlapSphere(
+            neckPos,
+            neckCheckRadius,
+            _waterHitBuffer,
+            waterLayer,
+            QueryTriggerInteraction.Collide
+        );
+
+        Debug.Log($"[WaterCheck] neckY={neckPos.y:F2}, hit={hitCount > 0}, mask={waterLayer.value}");
+
+        if (hitCount > 0)
+        {
+            TriggerCourseOut();
+        }
+    }
+
+    /// <summary>
+    /// 手放している自分のボールが水没・OB・落下したかチェックし、該当時はプレイヤーごと復帰させる
+    /// </summary>
+    private void CheckBallCourseOut()
+    {
+        if (!CourseOutCooldown.ExpiredOrNotRunning(Runner)) return;
+        if (IsHoldingBall || MyBall == null || !MyBall.IsValid) return;
+
+        Vector3 ballPos = MyBall.transform.position;
+
+        // 1. 崖下・すり抜けバグによる落下判定
+        if (useFallYThreshold && ballPos.y < fallYThreshold)
+        {
+            TriggerCourseOut();
+            return;
+        }
+
+        // 2. 水没・OBレイヤーへの侵入判定
+        int hazardMask = waterLayer.value | outOfBoundsLayer.value;
+        if (hazardMask != 0)
+        {
+            int hitCount = Runner.GetPhysicsScene().OverlapSphere(
+                ballPos,
+                ballHazardCheckRadius,
+                _waterHitBuffer,
+                hazardMask,
+                QueryTriggerInteraction.Collide
+            );
+
+            if (hitCount > 0)
+            {
+                TriggerCourseOut();
+            }
+        }
+    }
+
+    /// <summary>
+    /// コースアウト（池落下・場外落下共通）時の復帰＆ボール再配置＆2秒スタン処理
+    /// </summary>
+    public void TriggerCourseOut()
+    {
+        if (!HasStateAuthority || IsPinFinished || IsInResultState()) return;
+        if (!CourseOutCooldown.ExpiredOrNotRunning(Runner)) return;
+
+        // 連続発火防止の短いクールダウン
+        CourseOutCooldown = TickTimer.CreateFromSeconds(Runner, 1.0f);
+
+        // 1. 進行中の操作・照準・チャージ・速度をすべてリセット
+        CurrentVelocity = Vector3.zero;
+        KnockbackVelocity = Vector3.zero;
+        CurrentCharge = 0f;
+        ThrowBufferTimer = TickTimer.None;
+        IsMovingInput = false;
+        IsAimingRocket = false;
+        AimingSlotIndex = -1;
+        IsReadyingSatelliteLaser = false;
+        IsInvincible = false;
+
+        // 2. プレイヤーをチェックポイントへテレポート
+        Vector3 respawnPos = LastCheckpointPos + Vector3.up * 0.1f;
+        if (_ncc != null)
+        {
+            _ncc.Teleport(respawnPos, LastCheckpointRot);
+        }
+        else if (_cc != null)
+        {
+            _cc.enabled = false;
+            transform.SetPositionAndRotation(respawnPos, LastCheckpointRot);
+            _cc.enabled = true;
+        }
+        else
+        {
+            transform.SetPositionAndRotation(respawnPos, LastCheckpointRot);
+        }
+
+        // 3. ボウリングボールをチェックポイント付近へ再配置
+        RespawnBallNearCheckpoint();
+
+        // 4. ペナルティとして2秒間スタン（シールド中でも強制適用）
+        StunTimer = TickTimer.CreateFromSeconds(Runner, courseOutStunDuration);
+    }
+
+    private void RespawnBallNearCheckpoint()
+    {
+        IsHoldingBall = false;
+        PickupCooldown = TickTimer.None;
+
+        Vector3 ballPos = LastCheckpointPos + (LastCheckpointRot * ballRespawnOffset);
+        Quaternion ballRot = LastCheckpointRot;
+
+        // 万一ボールが消滅していた場合のみ再生成
+        if (MyBall == null || !MyBall.IsValid)
+        {
+            MyBall = Runner.Spawn(ballPrefab, ballPos, ballRot, Object.InputAuthority);
+            if (MyBall != null && MyBall.TryGetComponent(out BowlingBall newBall))
+            {
+                newBall.SetOwner(this);
+            }
+            return;
+        }
+
+        if (MyBall.TryGetComponent(out BowlingBall ball))
+        {
+            ball.ResetThrowState();
+        }
+        else if (MyBall.TryGetComponent(out Rigidbody ballRb))
+        {
+            ballRb.isKinematic = false;
+            ballRb.linearVelocity = Vector3.zero;
+            ballRb.angularVelocity = Vector3.zero;
+        }
+
+        // NetworkTransformとRigidbodyの両方を即時更新してワープズレを防ぐ
+        if (MyBall.TryGetComponent(out NetworkTransform ballNetTransform))
+        {
+            ballNetTransform.Teleport(ballPos, ballRot);
+        }
+        else
+        {
+            MyBall.transform.SetPositionAndRotation(ballPos, ballRot);
+        }
+
+        if (MyBall.TryGetComponent(out Rigidbody rb))
+        {
+            rb.position = ballPos;
+            rb.rotation = ballRot;
+        }
+    }
+
+    // Sceneビューで首の判定球を目視確認できるようにする
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.cyan;
+        Vector3 neckPos = transform.position + Vector3.up * neckHeightOffset;
+        Gizmos.DrawWireSphere(neckPos, neckCheckRadius);
+    }
+
+    private bool IsInResultState()
+    {
+        if (_isSpawned && Object != null && Object.IsValid && IsResultLocked)
+            return true;
+
+        var gm = GameManager.Instance;
+        if (gm != null && gm.Object != null && gm.Object.IsValid && gm.Runner != null && gm.Runner.IsRunning)
+        {
+            if (gm.CurrentState == GameManager.GameState.HoleResult ||
+                gm.CurrentState == GameManager.GameState.GameResult)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// リザルト画面表示時に操作を完全にロックする（ゴール済みプレイヤーの演出は維持）。
+    /// </summary>
+    public void BeginResultLock()
+    {
+        if (!HasStateAuthority) return;
+
+        IsResultLocked = true;
+        if (IsPinFinished) return;
+
+        CurrentVelocity = Vector3.zero;
+        KnockbackVelocity = Vector3.zero;
+        StunTimer = TickTimer.None;
+        CurrentCharge = 0f;
+        ThrowBufferTimer = TickTimer.None;
+        IsMovingInput = false;
+
+        // 照準・アイテム準備・無敵状態をすべて解除
+        IsAimingRocket = false;
+        AimingSlotIndex = -1;
+        IsReadyingSatelliteLaser = false;
+        IsInvincible = false;
+    }
+
+    public void ClearResultLock()
+    {
+        if (!HasStateAuthority) return;
+        IsResultLocked = false;
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         if (HasStateAuthority && other.CompareTag("Car"))
@@ -1101,17 +1398,31 @@ public class PlayerMovement : NetworkBehaviour
 
     private void Update()
     {
-        if (!HasInputAuthority)
+        if (!_isSpawned || !HasInputAuthority)
             return;
-        
+
+        bool isResultState = IsInResultState();
+
+        // リザルトに入った瞬間、クライアント側の取得予測表示と全画面ミニマップを解除
+        if (isResultState && !_wasInResultState)
+        {
+            _predictingPickupVisual = false;
+            if (bl_MiniMap.ActiveMiniMap != null)
+            {
+                bl_MiniMap.ActiveMiniMap.SetToMiniMapSize();
+            }
+        }
+        _wasInResultState = isResultState;
+
         if (_tpsInputController != null)
         {
-            _tpsInputController.enabled = MapGameManager.CanLook;
+            _tpsInputController.enabled = MapGameManager.CanLook && !isResultState;
         }
 
         UpdateRocketAimCamera();
-        // ピン撃破後はローカル入力によるスロット変更・カーソル操作なども受け付けない。
-        if (IsPinFinished)
+
+        // ピン撃破後・リザルト中はローカル入力によるスロット変更や取得予測などを受け付けない
+        if (IsPinFinished || isResultState)
         {
             UpdateTrajectory();
             return;

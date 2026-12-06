@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 460d335aa2944da3bee3e640f1bf014c
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Materials/lafinca_vehicles_buggy_body_mat.mat
+  uploadId: 1039272

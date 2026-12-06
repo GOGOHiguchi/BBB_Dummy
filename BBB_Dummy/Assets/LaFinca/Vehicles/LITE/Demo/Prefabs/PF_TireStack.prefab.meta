@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 2f40a66a13381f0438168b3b73ce034f
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Prefabs/PF_TireStack.prefab
+  uploadId: 1039272

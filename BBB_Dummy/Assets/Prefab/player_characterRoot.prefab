@@ -433,6 +433,16 @@ MonoBehaviour:
   speedBoostDuration: 10
   _ItemTypes: 
   _ItemMaxUses: 
+  waterLayer:
+    serializedVersion: 2
+    m_Bits: 16
+  neckHeightOffset: 1.45
+  neckCheckRadius: 0.15
+  courseOutStunDuration: 2
+  ballRespawnOffset: {x: 0, y: 0.5, z: 1.5}
+  useFallYThreshold: 1
+  fallYThreshold: -20
+  _CurrentCheckpointIndex: 0
 --- !u!143 &1711094779404593649
 CharacterController:
   m_ObjectHideFlags: 0

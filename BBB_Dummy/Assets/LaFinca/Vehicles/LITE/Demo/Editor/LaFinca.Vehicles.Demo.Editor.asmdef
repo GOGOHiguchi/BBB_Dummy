@@ -1,0 +1,16 @@
+{
+    "name": "LaFinca.Vehicles.Demo.Editor",
+    "rootNamespace": "LaFinca.Vehicles.Samples.Editor",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

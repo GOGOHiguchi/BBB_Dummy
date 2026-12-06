@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: cefb5f9216654fdaa7fe8ec326f63592
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 423456
+  packageName: "Midgard Drive LITE \u2013 Arcade Vehicle Physics"
+  packageVersion: 1.0
+  assetPath: Assets/LaFinca/Vehicles/LITE/Demo/Materials/bush_sage.mat
+  uploadId: 1039272
