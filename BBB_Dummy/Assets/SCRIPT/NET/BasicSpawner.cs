@@ -340,79 +340,69 @@ public class BasicSpawner : MonoBehaviour, INetworkRunnerCallbacks
 
         if (TextChatUI.IsChatInputFocused)
         {
-            input.Set(data);// 空の入力を送って移動を止める
+            input.Set(data);
             return;
         }
-        // キャラクター選択中はゲーム操作をネットワーク入力へ送らない。
-        bool blockGameplayInput = CharacterSelectUI.IsAnyOpen || MapIntroController.IsIntroPlaying;
 
-        if (!blockGameplayInput && Keyboard.current != null)
+        bool blockGameplayInput = CharacterSelectUI.IsAnyOpen ||
+                                MapIntroController.IsIntroPlaying ||
+                                KeyConfigManager.IsRebinding||
+                                LobbyMenuUI.IsAnyLobbyMenuOpen;
+
+        if (!blockGameplayInput)
         {
-            if (Keyboard.current.aKey.isPressed) moveInput.x -= 1f;
-            if (Keyboard.current.dKey.isPressed) moveInput.x += 1f;
-            if (Keyboard.current.sKey.isPressed) moveInput.y -= 1f;
-            if (Keyboard.current.wKey.isPressed) moveInput.y += 1f;
+            // キーボード(WASD等) と コントローラー(左スティック) の両方を統合取得
+            moveInput = KeyConfigManager.GetMoveVector();
+            bool forward = KeyConfigManager.IsPressed(GameAction.MoveForward);
+            bool backward = KeyConfigManager.IsPressed(GameAction.MoveBackward);
+            bool left = KeyConfigManager.IsPressed(GameAction.MoveLeft);
+            bool right = KeyConfigManager.IsPressed(GameAction.MoveRight);
 
-            data.isWPressed = Keyboard.current.wKey.isPressed;
-            data.isAPressed = Keyboard.current.aKey.isPressed;
-            data.isDPressed = Keyboard.current.dKey.isPressed;
-            
-            data.isJumpPressed = Keyboard.current.spaceKey.isPressed;
+            if (left) moveInput.x -= 1f;
+            if (right) moveInput.x += 1f;
+            if (backward) moveInput.y -= 1f;
+            if (forward) moveInput.y += 1f;
 
-            data.cancelThrow = Keyboard.current.fKey.isPressed;
-            data.interact = !CharacterSelectInteractable.IsLocalPlayerInRange && Keyboard.current.eKey.isPressed;
-            if (data.interact)
-            {
-                Debug.Log("[Input] Eキーが押されています");
-            }
-        }
-        
-        if (!blockGameplayInput && Mouse.current != null)
-        {
-            data.isCharging = Mouse.current.leftButton.isPressed;
-            data.isAiming = Mouse.current.rightButton.isPressed;
-            data.useItem = Mouse.current.leftButton.isPressed;
-            data.isFirePressed = Mouse.current.leftButton.isPressed;
+            data.isWPressed = forward;
+            data.isAPressed = left;
+            data.isDPressed = right;
+            data.isJumpPressed = KeyConfigManager.IsPressed(GameAction.Jump);
+            data.cancelThrow = KeyConfigManager.IsPressed(GameAction.CancelThrow);
+            data.interact = !CharacterSelectInteractable.IsLocalPlayerInRange &&
+                            KeyConfigManager.IsPressed(GameAction.Interact);
+            data.isCharging = KeyConfigManager.IsPressed(GameAction.ChargeAndFire);
+            data.isAiming = KeyConfigManager.IsPressed(GameAction.AimLine);
+            data.useItem = KeyConfigManager.IsPressed(GameAction.ChargeAndFire);
+            data.isFirePressed = KeyConfigManager.IsPressed(GameAction.ChargeAndFire);
         }
 
         if (PlayerMovement.Local != null)
-        {
             data.selectedSlot = PlayerMovement.Local.LocalSelectedSlot;
-        }
 
         Vector3 rawDirection = new Vector3(moveInput.x, 0f, moveInput.y).normalized;
-
+        // スティックの傾き具合（歩き・走り）を活かす場合は ClampMagnitude、常に全速力なら .normalized のままでOK
+        // Vector3 rawDirection = Vector3.ClampMagnitude(new Vector3(moveInput.x, 0f, moveInput.y), 1f);
         if (Camera.main != null)
         {
-            Transform camTransform = Camera.main.transform;
-            Vector3 camForward = camTransform.forward; // カメラの実際の向き（上下を含む）
-            Vector3 camRight = camTransform.right;
-            
-            data.aimDirection = camForward;
+            Transform cam = Camera.main.transform;
+            Vector3 forward = cam.forward;
+            Vector3 right = cam.right;
+            data.aimDirection = forward;
+            forward.y = 0f;
+            right.y = 0f;
+            forward.Normalize();
+            right.Normalize();
 
-            // 移動用にY軸を0にして水平なベクトルを作る
-            Vector3 moveForward = camForward;
-            Vector3 moveRight = camRight;
-            
-            moveForward.y = 0f;
-            moveRight.y = 0f;
-            moveForward.Normalize();
-            moveRight.Normalize();
-
-            if (rawDirection.sqrMagnitude > 0)
-            {
-                // 移動計算にはY軸が0のベクトルを使う
-                data.movementInput = (moveForward * rawDirection.z + moveRight * rawDirection.x).normalized;
-            }
+            if (rawDirection.sqrMagnitude > 0f)
+                data.movementInput = (forward * rawDirection.z + right * rawDirection.x).normalized;
         }
         else
         {
             data.movementInput = rawDirection;
             data.aimDirection = Vector3.forward;
         }
-        
+
         LocalAimDirection = data.aimDirection.normalized;
-        
         input.Set(data);
     }
     

@@ -8,9 +8,11 @@ using UnityEngine.UI;
 
 public class LobbyMenuUI : NetworkBehaviour
 {
+    public static LobbyMenuUI Instance { get; private set; }
     [Header("--- メニューパネル設定 ---")]
     [SerializeField] private GameObject menuPanel;
     [SerializeField] private GameObject battleSettingsPanel;
+    [SerializeField] private GameObject optionsPanel;
 
     [Header("--- メニューボタン ---")]
     [SerializeField] private Button resumeButton;         // 再開
@@ -42,6 +44,14 @@ public class LobbyMenuUI : NetworkBehaviour
     public bool IsSettingsOpen => courseSettingsTabs != null
         ? courseSettingsTabs.IsAnyPanelOpen
         : (battleSettingsPanel != null && battleSettingsPanel.activeSelf);
+    public bool IsOptionsOpen => optionsPanel != null && optionsPanel.activeSelf;
+    public bool IsAnyMenuOpen => IsMenuOpen || IsSettingsOpen || IsOptionsOpen;
+    public static bool IsAnyLobbyMenuOpen => Instance != null && Instance.IsAnyMenuOpen;
+
+    private void Awake()
+    {
+        Instance = this;
+    }
 
     public void ApplyCurrentSessionSettings()
     {
@@ -50,7 +60,9 @@ public class LobbyMenuUI : NetworkBehaviour
 
     public override void Spawned()
     {
+        Instance = this;
         menuPanel.SetActive(false);
+        if (optionsPanel != null) optionsPanel.SetActive(false);
         courseSettingsTabs = FindFirstObjectByType<CourseSettingsTabs>(FindObjectsInactive.Include);
         if (courseSettingsTabs != null)
         {
@@ -67,6 +79,8 @@ public class LobbyMenuUI : NetworkBehaviour
 
     private void Update()
     {
+        if (KeyConfigManager.IsRebindingOrJustEnded)
+            return;
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             HandleEscapeKey();
@@ -80,14 +94,14 @@ public class LobbyMenuUI : NetworkBehaviour
 
     private void HandleEscapeKey()
     {
-        // 対戦設定またはコース設定のどちらかが開いているか判定
-        bool isSettingsOpen = courseSettingsTabs != null
-            ? courseSettingsTabs.IsAnyPanelOpen
-            : battleSettingsPanel.activeSelf;
-
-        if (isSettingsOpen)
+        if (IsOptionsOpen)
         {
-            // 設定画面が開いている場合 -> 変更を適用して設定画面だけ閉じる
+            // 1. オプション画面が開いている場合 -> オプション画面だけ閉じる
+            optionsPanel.SetActive(false);
+        }
+        else if (IsSettingsOpen)
+        {
+            // 2. 対戦設定が開いている場合 -> 変更を適用して設定画面だけ閉じる
             ApplySessionSettings();
             if (courseSettingsTabs != null)
                 courseSettingsTabs.Close();
@@ -96,16 +110,19 @@ public class LobbyMenuUI : NetworkBehaviour
         }
         else if (menuPanel.activeSelf)
         {
-            // メニュー画面が開いている場合 -> メニューを閉じる
+            // 3. メニュー画面が開いている場合 -> メニューを閉じる
             isMenuOpen = false;
             menuPanel.SetActive(false);
             if (courseSettingsTabs != null) courseSettingsTabs.Close();
+            if (optionsPanel != null) optionsPanel.SetActive(false);
         }
         else
         {
-            // どちらも開いていない場合 -> メニュー画面を開く
+            // 4. どれも開いていない場合 -> メニュー画面を開く
             isMenuOpen = true;
             menuPanel.SetActive(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
             LoadCurrentSessionSettings();
         }
     }
@@ -132,10 +149,13 @@ public class LobbyMenuUI : NetworkBehaviour
                 courseSettingsTabs.Close();
             else
                 battleSettingsPanel.SetActive(false);
+            if (optionsPanel != null)
+                optionsPanel.SetActive(false);
         });
         
         battleSettingsButton.onClick.AddListener(() =>
         {
+            if (optionsPanel != null) optionsPanel.SetActive(false);
             if (courseSettingsTabs != null)
                 courseSettingsTabs.Open();
             else
@@ -143,6 +163,20 @@ public class LobbyMenuUI : NetworkBehaviour
 
             LoadCurrentSessionSettings();
         });
+
+        if (optionsButton != null)
+        {
+            optionsButton.onClick.AddListener(() =>
+            {
+                if (courseSettingsTabs != null)
+                    courseSettingsTabs.Close();
+                else if (battleSettingsPanel != null)
+                    battleSettingsPanel.SetActive(false);
+
+                if (optionsPanel != null)
+                    optionsPanel.SetActive(true);
+            });
+        }
 
         quitButton.onClick.AddListener(QuitGame);
 

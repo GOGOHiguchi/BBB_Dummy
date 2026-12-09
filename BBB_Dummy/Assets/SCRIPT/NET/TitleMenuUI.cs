@@ -118,6 +118,8 @@ public class TitleMenuUI : MonoBehaviour, INetworkRunnerCallbacks
 
     private void Update()
     {
+        if (KeyConfigManager.IsRebindingOrJustEnded)
+        return;
         // Escapeキーが押されたら1つ前のパネルに戻る
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {

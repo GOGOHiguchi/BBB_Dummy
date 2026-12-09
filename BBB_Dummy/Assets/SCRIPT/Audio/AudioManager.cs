@@ -59,6 +59,8 @@ public class AudioManager : MonoBehaviour
 
     private IEnumerator Start()
     {
+        float savedMaster = PlayerPrefs.GetFloat("MASTER_VAL", 0.5f);
+        SetMasterVolume(savedMaster);
         // AudioMixerの初期化タイミング対策として1フレーム後にも再適用
         yield return null;
         LoadSettings();
@@ -146,6 +148,14 @@ public class AudioManager : MonoBehaviour
     }
 
     // --- 音量設定関係 ---
+    public void SetMasterVolume(float volume)
+    {
+        // 0.0〜1.0 をデシベル(-80dB〜0dB)に変換して MainMixer に反映
+        float dB = volume <= 0.0001f ? -80f : Mathf.Log10(volume) * 20f;
+        audioMixer.SetFloat("MasterVolume", dB); // ※変数名は既存の mixer 変数名に合わせてください
+        PlayerPrefs.SetFloat("MASTER_VAL", volume);
+    }
+
     public void SetBGMVolume(float volume)
     {
         float dB = volume <= 0 ? -80f : Mathf.Log10(volume) * 20f;
@@ -162,9 +172,11 @@ public class AudioManager : MonoBehaviour
 
     private void LoadSettings()
     {
+        float savedMaster = PlayerPrefs.GetFloat("MASTER_VAL", 0.5f); 
         float bgm = PlayerPrefs.GetFloat("BGM_VAL", 0.50f);
         float se = PlayerPrefs.GetFloat("SE_VAL", 0.50f);
 
+        SetMasterVolume(savedMaster);  
         SetBGMVolume(bgm);
         SetSEVolume(se);
     }

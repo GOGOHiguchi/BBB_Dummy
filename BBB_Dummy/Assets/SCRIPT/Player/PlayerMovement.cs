@@ -22,10 +22,19 @@ public class PlayerMovement : NetworkBehaviour
     private CinemachineCamera _tpsCamera;
     private CinemachineOrbitalFollow _tpsOrbital;
     private CinemachineInputAxisController _tpsInputController;
+        private CinemachineInputAxisController _fpsInputController;
     private CinemachineCamera _fpsCamera;
     private CinemachinePanTilt _fpsPanTilt;
     private bool _isFpsCameraActive;
     private readonly Dictionary<Renderer, ShadowCastingMode> _cachedShadowModes = new();
+    [Header("コントローラーカメラ速度")]
+    [SerializeField] private float padCameraSpeedX = 160f;
+    [SerializeField] private float padCameraSpeedY = 110f;
+    [Header("FOV設定")]
+    [Tooltip("ロケラン構え時のFOV倍率（1.0でTPSと完全共通、0.85前後で軽いズーム）")]
+    [SerializeField] private float fpsFovMultiplier = 0.85f;
+    [SerializeField] private float minFpsFov = 40f;
+    [SerializeField] private float maxFpsFov = 100f;
     [Header("ミニマップ設定")]
     [SerializeField] private GameObject opponentMiniMapIcon;
 
@@ -417,6 +426,23 @@ public class PlayerMovement : NetworkBehaviour
         Debug.Log($"サテライトレーザー攻撃確定！ 座標: {targetPosition}");
     }
 
+    public void ApplyFov(float baseFov)
+    {
+        if (_tpsCamera != null)
+        {
+            var tpsLens = _tpsCamera.Lens;
+            tpsLens.FieldOfView = baseFov;
+            _tpsCamera.Lens = tpsLens;
+        }
+
+        if (_fpsCamera != null)
+        {
+            var fpsLens = _fpsCamera.Lens;
+            fpsLens.FieldOfView = Mathf.Clamp(baseFov * fpsFovMultiplier, minFpsFov, maxFpsFov);
+            _fpsCamera.Lens = fpsLens;
+        }
+    }
+
     public override void Spawned()
     {
         _isSpawned = true;
@@ -509,6 +535,18 @@ public class PlayerMovement : NetworkBehaviour
             {
                 Debug.LogWarning($"[PlayerMovement] FPSカメラ設定不足: Camera={_fpsCamera != null}, Target={fpsCameraTarget != null}", this);
             }
+
+            if (_fpsCamera != null)
+            {
+                _fpsInputController = _fpsCamera.GetComponent<CinemachineInputAxisController>();
+                if (_fpsInputController != null)
+                {
+                    _fpsInputController.enabled = false;
+                }
+            }
+            ApplyFov(GraphicsSettingsUI.CurrentFov);
+            GraphicsSettingsUI.OnFovChanged -= ApplyFov;
+            GraphicsSettingsUI.OnFovChanged += ApplyFov;
 
             _trajectoryLine = gameObject.AddComponent<LineRenderer>();
 
@@ -1401,6 +1439,8 @@ public class PlayerMovement : NetworkBehaviour
         if (!_isSpawned || !HasInputAuthority)
             return;
 
+        KeyConfigManager.UpdatePadSmartInputs();
+
         bool isResultState = IsInResultState();
 
         // リザルトに入った瞬間、クライアント側の取得予測表示と全画面ミニマップを解除
@@ -1414,12 +1454,17 @@ public class PlayerMovement : NetworkBehaviour
         }
         _wasInResultState = isResultState;
 
+        bool isEmoteRingOpen = KeyConfigManager.IsEmoteWheelOpen();
+        bool isUiBlocking = LobbyMenuUI.IsAnyLobbyMenuOpen
+            || CharacterSelectUI.IsAnyOpen
+            || TextChatUI.IsChatInputFocused
+            || KeyConfigManager.IsRebinding;
+        bool canLook = MapGameManager.CanLook && !isResultState && !isUiBlocking && !isEmoteRingOpen;
+
         if (_tpsInputController != null)
         {
-            _tpsInputController.enabled = MapGameManager.CanLook && !isResultState;
+            _tpsInputController.enabled = canLook;
         }
-
-        UpdateRocketAimCamera();
 
         // ピン撃破後・リザルト中はローカル入力によるスロット変更や取得予測などを受け付けない
         if (IsPinFinished || isResultState)
@@ -1428,54 +1473,48 @@ public class PlayerMovement : NetworkBehaviour
             return;
         }
 
-        if (CharacterSelectUI.IsAnyOpen || TextChatUI.IsChatInputFocused)
+        UpdateRocketAimCamera(isResultState);
+
+        if (_tpsInputController != null)
+        {
+            _tpsInputController.enabled = canLook && !_isFpsCameraActive;
+        }
+        if (_fpsInputController != null)
+        {
+            _fpsInputController.enabled = canLook && _isFpsCameraActive;
+        }
+
+        if (canLook)
+        {
+            ApplyPadCameraLook();
+        }
+
+        if (isUiBlocking)
         {
             return;
         }
 
         UpdateLocalPickupPrediction();
 
-        // キャラクター選択UI操作中は、ゲーム側のスロット・カーソル操作を止める。
-        if (CharacterSelectUI.IsAnyOpen)
-        {
-            return;
-        }
-
-        // 状態によってアイテムスロット変更をブロックするか判定
-        bool canChangeSlot = true;
-
-        if (Keyboard.current != null && Keyboard.current.leftCtrlKey.isPressed)
-        {
-            canChangeSlot = false; // L CTRL（ズーム操作）中は変更無効
-        }
-        if (IsReadyingSatelliteLaser)
-        {
-            canChangeSlot = false; // サテライトレーザー構え中は変更無効
-        }
+        bool canChangeSlot = !KeyConfigManager.IsPressed(GameAction.CameraZoomModifier)
+                            && !KeyConfigManager.IsPadZooming
+                            && !isEmoteRingOpen;
+        if (IsReadyingSatelliteLaser) canChangeSlot = false;
 
         if (canChangeSlot)
         {
-            int previousSlot = LocalSelectedSlot;
-
-            if (Keyboard.current != null)
+            if (KeyConfigManager.WasPressedThisFrame(GameAction.Slot1)) LocalSelectedSlot = 0;
+            else if (KeyConfigManager.WasPressedThisFrame(GameAction.Slot2)) LocalSelectedSlot = 1;
+            else if (KeyConfigManager.WasPressedThisFrame(GameAction.Slot3)) LocalSelectedSlot = 2;
+            else if (KeyConfigManager.WasPressedThisFrame(GameAction.PreviousSlot))
             {
-                if (Keyboard.current.digit1Key.wasPressedThisFrame) LocalSelectedSlot = 0;
-                if (Keyboard.current.digit2Key.wasPressedThisFrame) LocalSelectedSlot = 1;
-                if (Keyboard.current.digit3Key.wasPressedThisFrame) LocalSelectedSlot = 2;
+                LocalSelectedSlot--;
+                if (LocalSelectedSlot < 0) LocalSelectedSlot = 2;
             }
-            if (Mouse.current != null)
+            else if (KeyConfigManager.WasPressedThisFrame(GameAction.NextSlot))
             {
-                float scroll = Mouse.current.scroll.ReadValue().y;
-                if (scroll > 0)
-                {
-                    LocalSelectedSlot--;
-                    if (LocalSelectedSlot < 0) LocalSelectedSlot = 2;
-                }
-                else if (scroll < 0)
-                {
-                    LocalSelectedSlot++;
-                    if (LocalSelectedSlot > 2) LocalSelectedSlot = 0;
-                }
+                LocalSelectedSlot++;
+                if (LocalSelectedSlot > 2) LocalSelectedSlot = 0;
             }
         }
 
@@ -1483,9 +1522,10 @@ public class PlayerMovement : NetworkBehaviour
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             ShowCursor();
+            return;
         }
 
-        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame &&
+        if (KeyConfigManager.WasPressedThisFrame(GameAction.ChargeAndFire) &&
             Cursor.visible && Cursor.lockState != CursorLockMode.Locked)
         {
             bool clickedUI = EventSystem.current != null &&
@@ -1522,7 +1562,7 @@ public class PlayerMovement : NetworkBehaviour
         if (CharacterSelectInteractable.IsLocalPlayerInRange || CharacterSelectUI.IsAnyOpen)
             return;
 
-        if (Keyboard.current == null || !Keyboard.current.eKey.wasPressedThisFrame)
+        if (!KeyConfigManager.WasPressedThisFrame(GameAction.Interact)) 
             return;
 
         bool isCountdown = GameManager.Instance != null &&
@@ -1629,16 +1669,9 @@ public class PlayerMovement : NetworkBehaviour
 
             // 自分の操作クライアントで現在移動キーが押されていない場合は即座に 0 にする
             bool isLocalMoving = true;
-            if (HasInputAuthority && Keyboard.current != null)
+            if (HasInputAuthority)
             {
-                isLocalMoving = Keyboard.current.wKey.isPressed ||
-                                Keyboard.current.aKey.isPressed ||
-                                Keyboard.current.sKey.isPressed ||
-                                Keyboard.current.dKey.isPressed ||
-                                Keyboard.current.upArrowKey.isPressed ||
-                                Keyboard.current.downArrowKey.isPressed ||
-                                Keyboard.current.leftArrowKey.isPressed ||
-                                Keyboard.current.rightArrowKey.isPressed;
+                isLocalMoving = KeyConfigManager.GetMoveVector().sqrMagnitude > 0.01f;
             }
 
             // ボールを持っていない時かつ移動入力中のみ速度を反映
@@ -1671,8 +1704,7 @@ public class PlayerMovement : NetworkBehaviour
 
         if (MapGameManager.CanCharge &&
             IsHoldingBall &&
-            Mouse.current != null &&
-            Mouse.current.rightButton.isPressed)
+            KeyConfigManager.IsPressed(GameAction.AimLine))
         {
             _trajectoryLine.enabled = true;
 
@@ -1714,16 +1746,14 @@ public class PlayerMovement : NetworkBehaviour
         }
     }
 
-    private void UpdateRocketAimCamera()
+    private void UpdateRocketAimCamera(bool isResultState)
     {
         if (_tpsCamera == null || _fpsCamera == null || fpsCameraTarget == null)
             return;
 
         bool isStunned = !StunTimer.ExpiredOrNotRunning(Runner);
-        bool shouldUseFps = IsAimingRocket && !IsPinFinished && !isStunned && !CharacterSelectUI.IsAnyOpen;
-        if (shouldUseFps == _isFpsCameraActive)
-            return;
-
+        bool shouldUseFps = IsAimingRocket && !IsPinFinished && !isStunned && !CharacterSelectUI.IsAnyOpen && !isResultState;
+        if (shouldUseFps == _isFpsCameraActive) return;
         _isFpsCameraActive = shouldUseFps;
 
         if (shouldUseFps)
@@ -1758,6 +1788,34 @@ public class PlayerMovement : NetworkBehaviour
 
             _fpsCamera.Priority = 0;
             SetLocalBodyVisible(true);
+        }
+    }
+
+    private void ApplyPadCameraLook()
+    {
+        Vector2 padLook = KeyConfigManager.GetPadCameraLookInput();
+        if (padLook.sqrMagnitude < 0.0001f) return;
+
+        float deltaX = padLook.x * padCameraSpeedX * Time.deltaTime;
+        float deltaY = padLook.y * padCameraSpeedY * Time.deltaTime;
+
+        if (_isFpsCameraActive && _fpsPanTilt != null)
+        {
+            _fpsPanTilt.PanAxis.Value += deltaX;
+            _fpsPanTilt.TiltAxis.Value = Mathf.Clamp(
+                _fpsPanTilt.TiltAxis.Value - deltaY,
+                _fpsPanTilt.TiltAxis.Range.x,
+                _fpsPanTilt.TiltAxis.Range.y
+            );
+        }
+        else if (_tpsOrbital != null)
+        {
+            _tpsOrbital.HorizontalAxis.Value += deltaX;
+            _tpsOrbital.VerticalAxis.Value = Mathf.Clamp(
+                _tpsOrbital.VerticalAxis.Value - deltaY,
+                _tpsOrbital.VerticalAxis.Range.x,
+                _tpsOrbital.VerticalAxis.Range.y
+            );
         }
     }
 
@@ -2050,10 +2108,17 @@ public class PlayerMovement : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
-        if (LocalPlayer == this)
+        if (HasInputAuthority)
         {
-            LocalPlayer = null;
+            GraphicsSettingsUI.OnFovChanged -= ApplyFov;
+
+            if (_fpsInputController != null)
+            {
+                _fpsInputController.enabled = false;
+            }
         }
+        if (LocalPlayer == this) LocalPlayer = null;
+        if (Local == this) Local = null;
         // スタン中に試合終了・退出してもループ音が残らないよう停止
         if (HasInputAuthority && _wasLocalStunned && AudioManager.instance != null)
         {

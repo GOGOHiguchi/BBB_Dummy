@@ -1,97 +1,335 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class KeyConfigUI : MonoBehaviour
 {
-    [Header("キー一覧生成")]
-    [SerializeField] private Transform keyListRoot;
-    [SerializeField] private KeyBindRowUI rowPrefab;
+    [Serializable]
+    public class KeyCategoryGroup
+    {
+        public string categoryName;
+        public Transform container;
+        public List<GameAction> actions = new List<GameAction>();
+    }
 
-    [Header("カメラ操作設定")]
+    [Header("キー一覧生成（グループ別）")]
+    [SerializeField] private RectTransform scrollContentRoot;
+    [SerializeField] private KeyBindRowUI rowPrefab;
+    [SerializeField] private List<KeyCategoryGroup> categoryGroups = new List<KeyCategoryGroup>();
+    [SerializeField] private Transform fallbackKeyListRoot;
+    [SerializeField] private bool destroyPlaceholderRows = true;
+
+    [Header("マウスカメラ設定")]
     [SerializeField] private Slider sensitivitySlider;
     [SerializeField] private TMP_Text sensitivityValueText;
     [SerializeField] private Toggle invertYToggle;
+
+    [Header("コントローラー設定（任意・UI配置したものを接続）")]
+    [SerializeField] private TMP_Dropdown controllerLabelDropdown; // 0:自動, 1:Xbox, 2:PS, 3:Nintendo
+    [SerializeField] private Slider padSensitivitySlider;
+    [SerializeField] private TMP_Text padSensitivityValueText;
+    [SerializeField] private Toggle padInvertYToggle;
+    [SerializeField] private Slider deadzoneSlider;
+    [SerializeField] private TMP_Text deadzoneValueText;
 
     [Header("ボタン・入力待ちオーバーレイ")]
     [SerializeField] private Button resetDefaultButton;
     [SerializeField] private GameObject rebindOverlay;
     [SerializeField] private TMP_Text rebindMessageText;
+    [SerializeField] private Transform bottomButtonContainer;
 
     private readonly List<KeyBindRowUI> _rows = new List<KeyBindRowUI>();
     private GameAction? _waitingAction;
+    private bool _waitingForPad;
     private bool _skipCurrentFrame;
+
+    private void Reset()
+    {
+        SetupDefaultCategories();
+    }
+
+    [ContextMenu("デフォルトのカテゴリ分けをセット")]
+    private void SetupDefaultCategories()
+    {
+        categoryGroups = new List<KeyCategoryGroup>
+        {
+            new KeyCategoryGroup
+            {
+                categoryName = "CameraOption (カメラ)",
+                actions = new List<GameAction> { GameAction.CameraZoomModifier }
+            },
+            new KeyCategoryGroup
+            {
+                categoryName = "MoveOption (移動・基本)",
+                actions = new List<GameAction>
+                {
+                    GameAction.MoveForward, GameAction.MoveBackward,
+                    GameAction.MoveLeft, GameAction.MoveRight, GameAction.Jump
+                }
+            },
+            new KeyCategoryGroup
+            {
+                categoryName = "Battle_BallOption (戦闘・ボール)",
+                actions = new List<GameAction>
+                {
+                    GameAction.ChargeAndFire, GameAction.AimLine,
+                    GameAction.Interact, GameAction.CancelThrow
+                }
+            },
+            new KeyCategoryGroup
+            {
+                categoryName = "ItemOption (アイテム・スロット)",
+                actions = new List<GameAction>
+                {
+                    GameAction.Slot1, GameAction.Slot2, GameAction.Slot3,
+                    GameAction.PreviousSlot, GameAction.NextSlot
+                }
+            },
+            new KeyCategoryGroup
+            {
+                categoryName = "SystemOption (チャット・ミニマップ)",
+                actions = new List<GameAction>
+                {
+                    GameAction.ChatToggle, GameAction.EmoteWheel,
+                    GameAction.MiniMapToggle, GameAction.MiniMapZoomIn, GameAction.MiniMapZoomOut
+                }
+            }
+        };
+    }
 
     private void Awake()
     {
-        // 全GameAction分の行を自動生成
-        foreach (GameAction action in Enum.GetValues(typeof(GameAction)))
-        {
-            var row = Instantiate(rowPrefab, keyListRoot);
-            row.Setup(action, StartRebind);
-            _rows.Add(row);
-        }
+        BuildKeyRows();
+        SetupOptionControls();
+        if (rebindOverlay) rebindOverlay.SetActive(false);
+    }
 
+    private void SetupOptionControls()
+    {
         if (sensitivitySlider)
         {
             sensitivitySlider.minValue = 0.2f;
             sensitivitySlider.maxValue = 3.0f;
             sensitivitySlider.onValueChanged.AddListener(val =>
             {
-                KeyConfigManager.SetMouseSensitivity(val);
+                KeyConfigManager.SetMouseSensitivity(val, saveImmediately: false);
                 if (sensitivityValueText) sensitivityValueText.text = val.ToString("F2");
             });
         }
 
         if (invertYToggle)
-            invertYToggle.onValueChanged.AddListener(KeyConfigManager.SetInvertCameraY);
+        {
+            invertYToggle.onValueChanged.AddListener(isOn =>
+            {
+                KeyConfigManager.SetInvertCameraY(isOn);
+                AudioManager.instance?.PlaySE(SEType.ButtonClick);
+            });
+        }
+
+        if (controllerLabelDropdown)
+        {
+            controllerLabelDropdown.ClearOptions();
+            controllerLabelDropdown.AddOptions(new List<string>
+            {
+                "自動判別",
+                "Xbox (A/B/X/Y)",
+                "PlayStation (×/○/□/△)",
+                "Nintendo (B/A/Y/X)"
+            });
+            controllerLabelDropdown.onValueChanged.AddListener(idx =>
+            {
+                KeyConfigManager.SetControllerLabelType((ControllerLabelType)idx);
+                AudioManager.instance?.PlaySE(SEType.ButtonClick);
+            });
+        }
+
+        if (padSensitivitySlider)
+        {
+            padSensitivitySlider.minValue = 0.2f;
+            padSensitivitySlider.maxValue = 4.0f;
+            padSensitivitySlider.onValueChanged.AddListener(val =>
+            {
+                KeyConfigManager.SetPadSensitivity(val, saveImmediately: false);
+                if (padSensitivityValueText) padSensitivityValueText.text = val.ToString("F2");
+            });
+        }
+
+        if (padInvertYToggle)
+        {
+            padInvertYToggle.onValueChanged.AddListener(isOn =>
+            {
+                KeyConfigManager.SetPadInvertCameraY(isOn);
+                AudioManager.instance?.PlaySE(SEType.ButtonClick);
+            });
+        }
+
+        if (deadzoneSlider)
+        {
+            deadzoneSlider.minValue = 0.05f;
+            deadzoneSlider.maxValue = 0.50f;
+            deadzoneSlider.onValueChanged.AddListener(val =>
+            {
+                KeyConfigManager.SetStickDeadzone(val, saveImmediately: false);
+                if (deadzoneValueText) deadzoneValueText.text = Mathf.RoundToInt(val * 100f) + "%";
+            });
+        }
 
         if (resetDefaultButton)
         {
             resetDefaultButton.onClick.AddListener(() =>
             {
+                CancelRebind();
                 KeyConfigManager.ResetToDefaults();
-                RefreshAllUI();
                 AudioManager.instance?.PlaySE(SEType.ButtonClick);
             });
         }
+    }
 
-        if (rebindOverlay) rebindOverlay.SetActive(false);
+    private void BuildKeyRows()
+    {
+        if (!rowPrefab)
+        {
+            Debug.LogError("[KeyConfigUI] rowPrefab が未設定です。", this);
+            return;
+        }
+
+        var spawned = new HashSet<GameAction>();
+
+        foreach (var group in categoryGroups)
+        {
+            if (group.container == null) continue;
+
+            if (destroyPlaceholderRows)
+            {
+                for (int i = group.container.childCount - 1; i >= 0; i--)
+                {
+                    Transform child = group.container.GetChild(i);
+                    if (child.GetComponent<KeyBindRowUI>() != null)
+                    {
+                        child.SetParent(null);
+                        Destroy(child.gameObject);
+                    }
+                }
+            }
+
+            foreach (var action in group.actions)
+            {
+                if (!spawned.Add(action)) continue;
+                var row = Instantiate(rowPrefab, group.container);
+                row.name = $"Row_{action}";
+                row.Setup(
+                    action,
+                    a => StartRebind(a, forPad: false),
+                    a => StartRebind(a, forPad: true)
+                );
+                _rows.Add(row);
+            }
+        }
+
+        foreach (GameAction action in Enum.GetValues(typeof(GameAction)))
+        {
+            if (spawned.Contains(action) || fallbackKeyListRoot == null) continue;
+            var row = Instantiate(rowPrefab, fallbackKeyListRoot);
+            row.name = $"Row_{action}";
+            row.Setup(
+                action,
+                a => StartRebind(a, forPad: false),
+                a => StartRebind(a, forPad: true)
+            );
+            _rows.Add(row);
+        }
+
+        if (bottomButtonContainer != null)
+            bottomButtonContainer.SetAsLastSibling();
     }
 
     private void OnEnable()
     {
-        KeyConfigManager.OnCancelRebindRequested += CancelRebind;
+        KeyConfigManager.OnCancelRebindRequested += HandleCancelRebindRequested;
         KeyConfigManager.OnBindingsChanged += RefreshAllUI;
+        InputSystem.onDeviceChange += OnDeviceChanged;
         RefreshAllUI();
+        StartCoroutine(RebuildLayoutsCoroutine());
     }
 
     private void OnDisable()
     {
         CancelRebind();
-        KeyConfigManager.OnCancelRebindRequested -= CancelRebind;
+        KeyConfigManager.SaveIfDirty();
+        KeyConfigManager.OnCancelRebindRequested -= HandleCancelRebindRequested;
         KeyConfigManager.OnBindingsChanged -= RefreshAllUI;
+        InputSystem.onDeviceChange -= OnDeviceChanged;
     }
 
-    private void StartRebind(GameAction action)
+    private void OnApplicationQuit() => KeyConfigManager.SaveIfDirty();
+
+    private void OnDeviceChanged(InputDevice device, InputDeviceChange change)
     {
+        if (device is Gamepad) RefreshAllUI();
+    }
+
+    private IEnumerator RebuildLayoutsCoroutine()
+    {
+        if (bottomButtonContainer != null)
+            bottomButtonContainer.SetAsLastSibling();
+
+        Canvas.ForceUpdateCanvases();
+        foreach (var group in categoryGroups)
+        {
+            if (group.container is RectTransform rt)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(rt);
+        }
+        yield return null;
+        if (scrollContentRoot)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(scrollContentRoot);
+    }
+
+    private void StartRebind(GameAction action, bool forPad)
+    {
+        CancelRebind();
+        EventSystem.current?.SetSelectedGameObject(null);
+
         _waitingAction = action;
-        _skipCurrentFrame = true; // ボタンを押したクリック自体を誤検知しないための対策
+        _waitingForPad = forPad;
+        _skipCurrentFrame = true;
         KeyConfigManager.IsRebinding = true;
 
+        AudioManager.instance?.PlaySE(SEType.ButtonClick);
+
+        foreach (var row in _rows)
+        {
+            bool isTarget = row.Action == action;
+            row.SetWaitingState(isTarget && !forPad, isTarget && forPad);
+        }
+
         if (rebindMessageText)
-            rebindMessageText.text = $"「{KeyConfigManager.GetActionLabel(action)}」に割り当てるキーを押してください\n(ESCキーでキャンセル)";
+        {
+            string deviceLabel = forPad ? "コントローラーのボタン" : "キー / マウスボタン";
+            rebindMessageText.text = $"「{KeyConfigManager.GetActionLabel(action)}」に割り当てる{deviceLabel}を押してください\n(ESCキーでキャンセル)";
+        }
         if (rebindOverlay) rebindOverlay.SetActive(true);
     }
 
-    private void CancelRebind()
+    private void HandleCancelRebindRequested() => CancelRebind(recordEndFrame: true);
+
+    private void CancelRebind(bool recordEndFrame = false)
     {
         _waitingAction = null;
-        KeyConfigManager.IsRebinding = false;
+        _waitingForPad = false;
+
+        if (recordEndFrame)
+            KeyConfigManager.MarkRebindEnded();
+        else
+            KeyConfigManager.IsRebinding = false;
+
         if (rebindOverlay) rebindOverlay.SetActive(false);
+        foreach (var row in _rows)
+            row.SetWaitingState(false, false);
     }
 
     private void Update()
@@ -104,47 +342,42 @@ public class KeyConfigUI : MonoBehaviour
             return;
         }
 
-        // 1. キーボード検知
-        var kb = Keyboard.current;
-        if (kb != null)
+        // ESCキーでキャンセル
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
-            if (kb.escapeKey.wasPressedThisFrame)
-            {
-                CancelRebind();
-                return;
-            }
+            CancelRebind(recordEndFrame: true);
+            return;
+        }
 
-            foreach (var keyCtrl in kb.allKeys)
+        GameAction target = _waitingAction.Value;
+
+        if (_waitingForPad)
+        {
+            if (KeyConfigManager.TryGetPressedPadButtonThisFrame(out KeyConfigManager.PadBinding capturedPad))
             {
-                if (keyCtrl != null && keyCtrl.wasPressedThisFrame)
+                if (KeyConfigManager.SetPadBinding(target, capturedPad))
                 {
-                    // EnterやWindowsキーなど誤爆しやすいキーを除外したい場合はここで弾く
-                    if (keyCtrl.keyCode == Key.LeftMeta || keyCtrl.keyCode == Key.RightMeta) continue;
-
-                    KeyConfigManager.SetBinding(_waitingAction.Value, KeyConfigManager.Binding.FromKey(keyCtrl.keyCode));
                     AudioManager.instance?.PlaySE(SEType.ButtonClick);
-                    CancelRebind();
-                    return;
+                    CancelRebind(recordEndFrame: true);
                 }
             }
         }
-
-        // 2. マウスボタン検知
-        var mouse = Mouse.current;
-        if (mouse != null)
+        else
         {
-            int clickedBtn = -1;
-            if (mouse.leftButton.wasPressedThisFrame)    clickedBtn = 0;
-            else if (mouse.rightButton.wasPressedThisFrame)   clickedBtn = 1;
-            else if (mouse.middleButton.wasPressedThisFrame)  clickedBtn = 2;
-            else if (mouse.backButton.wasPressedThisFrame)    clickedBtn = 3;
-            else if (mouse.forwardButton.wasPressedThisFrame) clickedBtn = 4;
-
-            if (clickedBtn >= 0)
+            if (KeyConfigManager.TryGetPressedBindingThisFrame(out KeyConfigManager.Binding captured, allowScroll: true))
             {
-                KeyConfigManager.SetBinding(_waitingAction.Value, KeyConfigManager.Binding.FromMouse(clickedBtn));
-                AudioManager.instance?.PlaySE(SEType.ButtonClick);
-                CancelRebind();
+                if (captured.isScroll && !KeyConfigManager.AllowsScroll(target))
+                {
+                    if (rebindMessageText)
+                        rebindMessageText.text = $"「{KeyConfigManager.GetActionLabel(target)}」にはホイールを割り当てられません\n別のキーを押してください (ESCキーでキャンセル)";
+                    return;
+                }
+
+                if (KeyConfigManager.SetBinding(target, captured))
+                {
+                    AudioManager.instance?.PlaySE(SEType.ButtonClick);
+                    CancelRebind(recordEndFrame: true);
+                }
             }
         }
     }
@@ -156,5 +389,12 @@ public class KeyConfigUI : MonoBehaviour
         if (sensitivitySlider) sensitivitySlider.SetValueWithoutNotify(KeyConfigManager.MouseSensitivity);
         if (sensitivityValueText) sensitivityValueText.text = KeyConfigManager.MouseSensitivity.ToString("F2");
         if (invertYToggle) invertYToggle.SetIsOnWithoutNotify(KeyConfigManager.InvertCameraY);
+
+        if (controllerLabelDropdown) controllerLabelDropdown.SetValueWithoutNotify((int)KeyConfigManager.LabelType);
+        if (padSensitivitySlider) padSensitivitySlider.SetValueWithoutNotify(KeyConfigManager.PadSensitivity);
+        if (padSensitivityValueText) padSensitivityValueText.text = KeyConfigManager.PadSensitivity.ToString("F2");
+        if (padInvertYToggle) padInvertYToggle.SetIsOnWithoutNotify(KeyConfigManager.PadInvertCameraY);
+        if (deadzoneSlider) deadzoneSlider.SetValueWithoutNotify(KeyConfigManager.StickDeadzone);
+        if (deadzoneValueText) deadzoneValueText.text = Mathf.RoundToInt(KeyConfigManager.StickDeadzone * 100f) + "%";
     }
 }

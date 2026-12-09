@@ -32,6 +32,8 @@ AudioMixerController:
   m_ExposedParameters:
   - guid: ce9ad4bda48dcc146823eebb0f82d3e3
     name: BGMVolume
+  - guid: 9777427e8cf2e9c44a1a553f58dd1945
+    name: MasterVolume
   - guid: 35d46970172dfb34eb491c786fe7e41c
     name: SEVolume
   m_AudioMixerGroupViews:
@@ -53,6 +55,7 @@ AudioMixerGroupController:
   m_GroupID: e3503c616c45d974580bdfb3825713e8
   m_Children:
   - {fileID: 70184687188690353}
+  - {fileID: 2121417459020277028}
   m_Volume: 9777427e8cf2e9c44a1a553f58dd1945
   m_Pitch: 1eb5c6ed9036841459e2496f2e39b2f4
   m_Send: 00000000000000000000000000000000
@@ -96,8 +99,7 @@ AudioMixerGroupController:
   m_Name: BGM
   m_AudioMixer: {fileID: 24100000}
   m_GroupID: 0800ce87909b00640b9138db7bef31fd
-  m_Children:
-  - {fileID: 2121417459020277028}
+  m_Children: []
   m_Volume: ce9ad4bda48dcc146823eebb0f82d3e3
   m_Pitch: 622be6fa8e3c99b45aa622180ae99733
   m_Send: 00000000000000000000000000000000

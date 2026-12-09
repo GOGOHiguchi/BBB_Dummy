@@ -23,7 +23,6 @@ public class EmoteWheelController : NetworkBehaviour
     [SerializeField] private Color highlightColor = new Color(1f, 0.9f, 0.3f, 1f);
 
     [Header("設定")]
-    [SerializeField] private Key emoteKey = Key.R;
     [SerializeField] private int closeSlotIndex = 8; // 「閉じる（キャンセル）」にする枠番号（デフォルトはラストの8番）
 
     [Header("バク宙ジャンプ演出設定")]
@@ -57,6 +56,8 @@ public class EmoteWheelController : NetworkBehaviour
 
     private static readonly int EmoteIndexHash = Animator.StringToHash("EmoteIndex");
     private bool _isWheelOpen;
+    private bool _openedByPad;
+    private int _selectedSlot; // 0 = 未選択(キャンセル), 1〜8 = 各エモート枠
 
     private void Awake()
     {
@@ -71,7 +72,6 @@ public class EmoteWheelController : NetworkBehaviour
         animator = value;
     }
 
-
     private void Update()
     {
         // 自分が操作するプレイヤーでない場合は操作を受け付けない
@@ -82,26 +82,53 @@ public class EmoteWheelController : NetworkBehaviour
         {
             if (_isWheelOpen)
             {
-                _isWheelOpen = false;
-                if (emoteWheelUI != null) emoteWheelUI.SetActive(false);
-                ResetAllSlotHighlights();
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
+                ForceCloseWheel();
             }
             return;
         }
 
-        // Rキー押下中でホイール開閉
-        if (Keyboard.current != null && Keyboard.current[emoteKey].isPressed)
+        // キーコンフィグのリバインド中やUI表示中はホイールを開かない
+        if (KeyConfigManager.IsRebindingOrJustEnded ||
+            LobbyMenuUI.IsAnyLobbyMenuOpen ||
+            CharacterSelectUI.IsAnyOpen ||
+            TextChatUI.IsChatInputFocused)
+        {
+            if (_isWheelOpen)
+            {
+                ForceCloseWheel();
+            }
+            return;
+        }
+
+        // キーボード長押し または コントローラーL1(1秒長押し) のどちらかで開く
+        bool shouldShowWheel = KeyConfigManager.IsEmoteWheelOpen();
+
+        if (shouldShowWheel)
         {
             if (!_isWheelOpen)
             {
-                OpenWheel();
+                // キーボード側のキーが押されていなければコントローラー(L1長押し)起動と判定
+                bool openedByPad = !KeyConfigManager.IsPressed(GameAction.EmoteWheel);
+                OpenWheel(openedByPad);
             }
 
-            // ホイールを開いている間、カーソルが合っているスロットをハイライト
-            int hoveredSlot = GetSelectedEmoteFromMousePosition();
-            UpdateSlotHighlight(hoveredSlot);
+            // 右スティックが倒されていればスティック優先、そうでなければマウス位置から取得
+            Vector2 stickDir = KeyConfigManager.GetEmoteWheelStickDirection();
+            if (stickDir.sqrMagnitude > 0.01f)
+            {
+                _selectedSlot = GetSelectedEmoteFromDirection(stickDir);
+            }
+            else if (!_openedByPad)
+            {
+                _selectedSlot = GetSelectedEmoteFromMousePosition();
+            }
+            else
+            {
+                // コントローラー操作でスティックを中央に戻した場合はキャンセル(0)扱い
+                _selectedSlot = 0;
+            }
+
+            UpdateSlotHighlight(_selectedSlot);
         }
         else
         {
@@ -112,41 +139,69 @@ public class EmoteWheelController : NetworkBehaviour
         }
     }
 
-    private void OpenWheel()
+    private void OpenWheel(bool openedByPad)
     {
         _isWheelOpen = true;
+        _openedByPad = openedByPad;
+        _selectedSlot = 0;
+
         if (emoteWheelUI != null) emoteWheelUI.SetActive(true);
-
-        // 開いた瞬間のカーソル位置で即座にハイライトを初期化
         ResetAllSlotHighlights();
-        int hoveredSlot = GetSelectedEmoteFromMousePosition();
-        UpdateSlotHighlight(hoveredSlot);
 
-        // マウスカーソルを表示して自由移動可能にする
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        if (_openedByPad)
+        {
+            Vector2 stickDir = KeyConfigManager.GetEmoteWheelStickDirection();
+            _selectedSlot = stickDir.sqrMagnitude > 0.01f ? GetSelectedEmoteFromDirection(stickDir) : 0;
+        }
+        else
+        {
+            _selectedSlot = GetSelectedEmoteFromMousePosition();
+            // キーボード操作時のみマウスカーソルを表示して自由移動可能にする
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        UpdateSlotHighlight(_selectedSlot);
     }
 
     private void CloseWheelAndExecute()
     {
+        int decidedSlot = _selectedSlot;
+
         _isWheelOpen = false;
+        _selectedSlot = 0;
         ResetAllSlotHighlights();
         if (emoteWheelUI != null) emoteWheelUI.SetActive(false);
 
-        // カーソルを元のロック状態に戻す
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-
-        // 決定されたエモート番号を取得
-        int selectedEmote = GetSelectedEmoteFromMousePosition();
+        if (!_openedByPad)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+        _openedByPad = false;
 
         // 「閉じる」枠（closeSlotIndex）または中央（0）の場合は何もせず終了
-        if (selectedEmote <= 0 || selectedEmote == closeSlotIndex)
+        if (decidedSlot <= 0 || decidedSlot == closeSlotIndex)
         {
             return;
         }
 
-        RpcPlayEmote(selectedEmote);
+        RpcPlayEmote(decidedSlot);
+    }
+
+    private void ForceCloseWheel()
+    {
+        _isWheelOpen = false;
+        _selectedSlot = 0;
+        if (emoteWheelUI != null) emoteWheelUI.SetActive(false);
+        ResetAllSlotHighlights();
+
+        if (!_openedByPad)
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+        _openedByPad = false;
     }
 
     // 選択中のスロットだけ拡大＋色変更し、他を通常状態に戻す
@@ -193,6 +248,8 @@ public class EmoteWheelController : NetworkBehaviour
     // 画面中央からのマウス角度で8分割（1〜8）を判定
     private int GetSelectedEmoteFromMousePosition()
     {
+        if (Mouse.current == null) return 0;
+
         Vector2 screenCenter = new Vector2(Screen.width / 2f, Screen.height / 2f);
         Vector2 mousePos = Mouse.current.position.ReadValue();
         Vector2 dir = mousePos - screenCenter;
@@ -200,25 +257,31 @@ public class EmoteWheelController : NetworkBehaviour
         // 中央付近の操作はキャンセル（0扱い）
         if (dir.magnitude < 50f) return 0;
 
+        return GetSelectedEmoteFromDirection(dir);
+    }
+
+    // 方向ベクトル（マウス差分・右スティック共通）から8分割のスロット番号（1〜8）を返す
+    private int GetSelectedEmoteFromDirection(Vector2 dir)
+    {
         float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-        if (angle < 0) angle += 360f;
+        if (angle < 0f) angle += 360f;
 
         // 8分割の角度判定（上を起点に時計回り）
         float shiftedAngle = (angle + 22.5f) % 360f;
         int sector = Mathf.FloorToInt(shiftedAngle / 45f);
 
-        switch (sector)
+        return sector switch
         {
-            case 1: return 1; // 上
-            case 0: return 2; // 右上
-            case 7: return 3; // 右
-            case 6: return 4; // 右下
-            case 5: return 5; // 下
-            case 4: return 6; // 左下
-            case 3: return 7; // 左
-            case 2: return 8; // 左上（ラスト）
-            default: return 0;
-        }
+            1 => 1, // 上
+            0 => 2, // 右上
+            7 => 3, // 右
+            6 => 4, // 右下
+            5 => 5, // 下
+            4 => 6, // 左下
+            3 => 7, // 左
+            2 => 8, // 左上（ラスト）
+            _ => 0
+        };
     }
 
     /// <summary>

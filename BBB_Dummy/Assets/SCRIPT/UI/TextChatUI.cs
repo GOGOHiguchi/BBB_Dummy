@@ -31,7 +31,6 @@ public class TextChatUI : MonoBehaviour
     [SerializeField] private int maxMessageLength = 100;
 
     [Header("操作設定")]
-    [SerializeField] private Key openChatKey = Key.T;
     [SerializeField] private bool allowEnterToOpen = true;
     [SerializeField] private bool unlockCursorWhileTyping = true;
 
@@ -132,32 +131,27 @@ public class TextChatUI : MonoBehaviour
 
     private void HandleInputToggle()
     {
-        // キーボードが接続されていない場合は処理しない
+        if (KeyConfigManager.IsRebinding) return;
         if (Keyboard.current == null) return;
 
-        bool pressedToggleKey = openChatKey != Key.None &&
-                                Keyboard.current[openChatKey].wasPressedThisFrame;
+        bool pressedToggleKey =
+            KeyConfigManager.WasPressedThisFrame(GameAction.ChatToggle);
 
         if (!_isInputOpen)
         {
             if (Time.frameCount == _lastClosedFrame) return;
-
             bool pressedOpenKey = pressedToggleKey ||
-                (allowEnterToOpen && (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame));
-
-            if (pressedOpenKey)
-            {
-                OpenInput();
-            }
+                (allowEnterToOpen &&
+                (Keyboard.current.enterKey.wasPressedThisFrame ||
+                Keyboard.current.numpadEnterKey.wasPressedThisFrame));
+            if (pressedOpenKey) OpenInput();
         }
         else
         {
             bool canCloseWithToggle = pressedToggleKey &&
-                                    (chatInputField == null || string.IsNullOrEmpty(chatInputField.text));
+                (chatInputField == null || string.IsNullOrEmpty(chatInputField.text));
             if (Keyboard.current.escapeKey.wasPressedThisFrame || canCloseWithToggle)
-            {
                 CloseInput(restoreCursor: true);
-            }
         }
     }
 
